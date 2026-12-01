@@ -9,10 +9,12 @@
   var LEVEL_SECS = 68;          // real seconds per shift
   var LATE_MAX   = 8;           // minutes late before a service is cancelled
   var LATE_AFTER = 0.75;        // minutes past booked before one reads as late
-  /* A station whose throats are longer and slower to clear (geom.js
-     def.lateness — Kaveripuram (Realistic)) allows that much more on every
-     lateness threshold, and books its services that much more slack. */
-  function lateF() { return (RY.station && RY.station.lateness) || 1; }
+  /* A station whose throats are longer and slower to clear allows that
+     much more on every lateness threshold, and books its services that
+     much more slack. The figure is measured off the throat itself
+     (geom.js RY.lateAllowance), so it keeps step with the geometry
+     instead of having to be remembered when the throat changes. */
+  function lateF() { return RY.lateAllowance ? RY.lateAllowance() : 1; }
   /* How far short of a red signal a train draws up. Stopped with its nose
      at the post, the driver's already past the head — it stands 34-42 to
      the side and well above eye level — so it's out of the cab view's
@@ -173,7 +175,7 @@
     var posId = tr.dir > 0 ? trackId : opp.trackId;
     var negId = tr.dir > 0 ? opp.trackId : trackId;
     if (!RY.crossTable[side][posId][negId]) return false;
-    return !departedClear(side, tr, trackId, opp);
+    return !departedClear(side, tr, trackId, opp) && !arrivedClear(side, tr, trackId, opp);
   }
   /* In a cascade throat an arrival and a departure cross the throat by
      quite separate crossovers, so one leaving stops standing in the
@@ -189,6 +191,22 @@
     if (opp.state !== 'depRun' && opp.state !== 'depart' && opp.state !== 'routed') return false;
     var x = RY.departClearX(side, opp.trackId, trackId), tx = opp.tailX();
     return x !== null && (side === 'W' ? tx <= x : tx >= x);
+  }
+
+  /* The mirror of it: one still running in stops standing in a departure's
+     way once its tail is past the track the two share (geom.js
+     RY.arriveClearX), rather than when it is clear of the whole throat.
+     That tells most for a train run out along a lead to the far road, which
+     is on the lead — the track every road off it is reached by — the whole
+     way in. Only the train on its way in counts: one on its way out is the
+     other case above. */
+  function arrivedClear(side, tr, trackId, opp) {
+    if (!L.cascade || RY.station.terminus) return false;
+    var oppIn = side === 'W' ? opp.dir > 0 : opp.dir < 0;     // which way through this end it's going
+    var trOut = side === 'W' ? tr.dir < 0 : tr.dir > 0;
+    if (!oppIn || !trOut || opp.trackId === null || opp.state === 'approach') return false;
+    var x = RY.arriveClearX(side, opp.trackId, trackId), tx = opp.tailX();
+    return x !== null && (side === 'W' ? tx >= x : tx <= x);
   }
 
   /* Is `side` (W/E) free for `tr` to use against road id `trackId`? Two
@@ -296,9 +314,27 @@
     return Infinity;
   }
 
+  /* Whoever is standing in front of `tr` on the approach, still waiting
+     for a road of its own. A train queued behind another is on the same
+     running line, so it cannot be signalled past it however clear the
+     road it is offered: it would run straight into the back of it. Once
+     the one in front has a road, this stops applying and the ordinary
+     throat check takes over, which is what lets the two follow each other
+     in (canFollow). */
+  function queuedBehind(tr) {
+    for (var i = 0, o; i < G.trains.length; i++) {
+      o = G.trains[i];
+      if (o === tr || o.yardOrigin || o.dir !== tr.dir || o.state !== 'approach') continue;
+      if (tr.dir > 0 ? o.headX() > tr.headX() : o.headX() < tr.headX()) return o;
+    }
+    return null;
+  }
+
   function routeBlocked(tr, track) {
     var own = G.trackOwner[track.id];
     if (own && !roadFollowOK(tr, track, own)) return track.short + ' occupied by ' + trName(own);
+    var q = queuedBehind(tr);
+    if (q) return 'behind ' + trName(q) + ' on the approach — that one goes first';
     var ent = entSide(tr), side = ent === 'W' ? 'West' : 'East';
     var c = throatConflict(ent, tr, track.id);
     if (c) {
@@ -457,6 +493,7 @@
     var slack = Math.max(1.2, 3.4 - (G.level - 1) * 0.24) * lateF();
     tr.sched = G.gameT + est + slack;
     tr.schedDep = tr.sched + tr.cfg.dwell;
+    placeOnApproach(tr);
     G.trains.push(tr);
   }
 
@@ -495,6 +532,7 @@
       if (e.dir > 0) {
         if (G.gameT < e.t - YARD_ARRIVE_LEAD) continue;
         tr = new RY.Train(e.type, 1, G.gameT);
+        placeOnApproach(tr);
         tr.sched = e.t;
         tr.schedDep = e.t + tr.cfg.dwell;
         tr.svcName = e.name;
@@ -515,21 +553,70 @@
     }
   }
 
+  /* A train is born with its whole length on the line, just off stage
+     (train.js). If the one already at the back of the approach hasn't
+     drawn clear of that spot, start the newcomer further back still —
+     part of it simply not on the line yet — rather than on top of it. */
+  function placeOnApproach(tr) {
+    var lead = null, i, o;
+    for (i = 0; i < G.trains.length; i++) {
+      o = G.trains[i];
+      if (o.yardOrigin || o.dir !== tr.dir || !o.path) continue;
+      if (o.state !== 'approach' && o.state !== 'routed') continue;
+      if (!lead || (tr.dir > 0 ? o.headX() < lead.headX() : o.headX() > lead.headX())) lead = o;
+    }
+    if (lead) tr.s = Math.min(tr.s, queueCapS(tr, lead));
+  }
+
   /* ================= per-frame simulation ================= */
+  var QUEUE_GAP = 38;           // how far back a train waiting its turn stands from the one in front
+  /* Where `tr` must stop to keep that gap behind `lead`, as a point on
+     tr's own path. Kept off sAtX, which for an x short of the line's start
+     cannot tell that from one past its finish and answers with the far end
+     of the line — that let a train be released to run the length of the
+     station into the back of the one in front.
+
+     The answer may be negative, and has to be allowed to be. The approach
+     runs 900 off-stage and a long train fills half of that, so the third
+     one in a queue has nowhere on its own line to stand. Answering 0 there
+     stood it on the line's first point — which is where the one in front
+     was already standing, and the one before that: trains arrived in a
+     heap. It stands off the end of the line instead (RY.posAt), still in
+     order and still its gap behind, and comes on to the line as room
+     appears. */
+  function queueCapS(tr, lead) {
+    var capX = lead.tailX() - tr.dir * QUEUE_GAP, mine = tr.path.pts[0].x;
+    if (tr.dir > 0 ? capX <= mine : capX >= mine) return (capX - mine) * tr.dir;
+    return RY.sAtX(tr.path, capX);
+  }
   function followTargets() {
     [1, -1].forEach(function (dir) {
       // A yard-origin service isn't on the shared approach line at all —
       // it's sitting in the yard on its own path, so it has no place in
       // this queue and no business being capped behind whoever's in it.
+      // Ordered by where they are on the ground, not by arc length: once a
+      // train is routed its path runs through the throat, which is a
+      // different length from the straight main for the same point, so `s`
+      // no longer says who is in front.
       var list = G.trains.filter(function (t) {
         return t.dir === dir && !t.yardOrigin && (t.state === 'approach' || t.state === 'routed');
-      }).sort(function (a, b) { return b.s - a.s; });
+      }).sort(function (a, b) { return (b.headX() - a.headX()) * dir; });
       for (var i = 0; i < list.length; i++) {
         var t = list[i];
         if (t.state !== 'approach') continue;
         var tgt = t.sHome - SIGNAL_SIGHT;
-        if (i > 0) tgt = Math.min(tgt, list[i - 1].s - list[i - 1].len - 38);
-        t.targetS = Math.max(0, tgt);
+        // How far back to stop behind the one in front, measured along the
+        // line rather than by arc length: the train ahead may already be
+        // routed, and its path through the throat is a different length
+        // from this one's for the same point on the ground, so subtracting
+        // its length from its own `s` can put the gap anywhere. Everyone
+        // in this queue is on the same straight main, so x is exact.
+        if (i > 0) tgt = Math.min(tgt, queueCapS(t, list[i - 1]));
+        // and the target is allowed to be negative: a train at the back of
+        // a deep queue is holding station off the end of its own line, and
+        // clamping it to 0 put it back on the line's first point — which is
+        // exactly where the one in front of it was standing
+        t.targetS = tgt;
       }
     });
   }
