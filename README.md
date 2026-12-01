@@ -55,14 +55,14 @@ main's other leg sweeping straight across to the far side, with the middle
 road trailing off it. The only thing that crosses anything is those two
 sweeps, which cross each other once.
 
-It is a shade tighter to work than the classic Northgate: fifteen pairs of
-moves may run at once against the classic's twenty-one, because a throat
-laid in long sweeps keeps two routes near each other much further out than
-a tight fan does, and two trains that would pass within a vehicle's width
-of each other are not signalled together. Its throats need the length, so
-it is laid in a wider world
-(`worldW: 3000`) and the map draws smaller, and it allows the same half as
-much again on lateness (`lateness: 1.5`) as the other realistic stations.
+It works exactly as hard as the classic Northgate — twenty-one pairs of
+moves may run at once at each end, the same twenty-one — though it gets
+there differently: the classic throat crosses itself everywhere and the
+cascade only once, and what the cascade loses instead is the length it
+takes to keep every route a vehicle's width from every other. Its throats
+need that length, so it is laid in a wider world (`worldW: 3000`) and the
+map draws smaller, and it allows the same half as much again on lateness
+(`lateness: 1.5`) as the other realistic stations.
 
 ### Kaveripuram Junction is laid out and fitted out like an Indian station
 
@@ -178,6 +178,21 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
   the mains; nothing else in the throat crosses anything. That costs no
   moves, because the two shared the middle road's line before and so could
   never run together anyway (cascadeClash).
+- **A sweep does not leave its main where the lead does.** The two start a
+  main's width apart and finish a road's width apart, but in between the
+  sweep crosses the whole middle band in one go while the lead, bound for
+  the far corner, has barely begun to fall — so they pinch together partway
+  across, and at Kaveripuram they used to come within 20 of each other,
+  against a vehicle 37 wide. Nothing touches, but nothing can pass either.
+  So the sweep carries the main's own line straight on — the lead is what
+  curves away from it, and there is one set of blades there, not two — and
+  only begins to cross once the lead has fallen far enough that it can do
+  so a vehicle's width clear the whole way (`sweepStart`). It is held back
+  as little as will do, because every pixel it waits is a pixel its
+  crossovers no longer have: 43 to 81 px at Kaveripuram, 55 to 56 at
+  Northgate, 68 to 109 at Pazhayapuram. In exchange, no two moves in the
+  throat are refused for want of room any more — only the ones that
+  genuinely cross.
 - **Beyond that first road the far side is stepped**, road to road, one
   crossover at a time. A lead out across the far side would have to cross
   roads this end's own lead has already begun, so those two streams step
@@ -186,8 +201,9 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
   across the station — the sweep off the main and the crossovers after it —
   is laid in proportion to how far it has to travel, so no one of them comes
   out sharper than the rest: every curve at Kaveripuram (Realistic) falls
-  between 0.25 and 0.72, against 1.36 for a typical curve in a standard
-  throat. What holds the sharpest of them back is the rule that a through
+  between 0.17 and 0.79, against 1.36 for a typical curve in a standard
+  throat and 2.23 for the sharpest in the plain Kaveripuram's. What holds
+  the sharpest of them back is the rule that a through
   freight standing at a goods line's starter must still fit clear of the
   throat it came in by: a longer crossover lands deeper, which pushes that
   starter deeper still.
@@ -269,14 +285,14 @@ a train arriving from the west into road 3 can run while one leaves road 2
 for the west.
 
 Two moves are refused together if their curves pass within a vehicle's
-width of each other, whether or not they share a rail: a lead and a sweep
-running the same way across the throat can come within 20 of each other
-without touching, and a train set on each would overlap on the map. That
-makes this throat a little tighter to work than the plain station's — at
-the west end nineteen pairs of moves may run at once against plain
-Kaveripuram's twenty-eight — which is the honest price of long sweeping
-leads: they keep routes near each other far longer than a tight fan does,
-and a real signalbox would refuse the same moves for the same reason.
+width of each other, whether or not they share a rail (`cascadeTooClose`).
+Routes that share no track can still run close enough that a train set on
+each would overlap on the map, and a real signalbox would refuse them for
+the same reason. The rule is enforced on the geometry rather than worked
+around in it: the throat is laid so that no pair of moves falls foul of it
+unless they actually cross (`sweepStart`), and twenty-eight pairs may run
+at once at each end — the same twenty-eight as the plain station, reached
+by keeping the tracks apart rather than by crossing over each other.
 
 Its runs are longer and its throats slower to clear, so it allows half as
 much again on every lateness threshold and books its services that much more
@@ -290,11 +306,12 @@ sits in the middle of that world, so both ends get the same room and a
 train held at either home signal stands the same way onto the map — far
 enough in that you can see it waiting, which is the whole point of a home
 signal. Where each main divides by the home signal, one leg runs out 940 px
-as the lead to the far road on its own side; the other sweeps 353 px across
-to the first road of the far side and the crossovers carry on from there,
-222 px each — sweep and crossovers alike laid in proportion to how far each
-has to travel, so none is sharper than the rest. Every road branching off a
-lead gets a curve of 210 to 260 px, and a goods line, having no platform,
+as the lead to the far road on its own side; the other carries the main's
+line on 43 to 81 px and then sweeps 322 to 446 px across to the first road
+of the far side, the crossovers carrying on from there, 202 to 281 px each
+— sweep and crossovers alike laid in proportion to how far each has to
+travel, so none is sharper than the rest. Every road branching off a
+lead gets a curve of 190 to 260 px, and a goods line, having no platform,
 lets its last crossover run on in toward the station, as long as a held
 through freight still fits clear of the throat it came in by.
 The steepest point anywhere is gentler than the typical curve in the
@@ -382,8 +399,8 @@ Two things are its own:
   gentle curve.
 - **Its roads are further apart** than Kaveripuram's — 130 against 85 — so
   every crossover has further to travel. Laid in the same width of world
-  (`worldW: 3000`), the steepest point anywhere is 0.62, gentler still than
-  Kaveripuram (Realistic)'s 0.72 and well under the 1.36 of a standard
+  (`worldW: 3000`), the steepest point anywhere is 0.70, gentler still than
+  Kaveripuram (Realistic)'s 0.79 and well under the 1.36 of a standard
   throat.
 
 It allows the same half-as-much-again on lateness (`lateness: 1.5`), for the

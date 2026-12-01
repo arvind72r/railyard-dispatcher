@@ -631,7 +631,8 @@
       CASC_FIT = 700,      // the longest through train, held at a starter, must stand clear of the throats
       CASC_FOUL = 80,      // a crossover's legs are a vehicle's width apart this far from its points
       CASC_PAST = 80,      // a road's line begins this far past where its lead crossed it
-      CASC_TURN = 40;      // the first road off a lead turns off this far along it, clear of the main
+      CASC_TURN = 40,      // the first road off a lead turns off this far along it, clear of the main
+      CASC_WIDE = 40;      // a vehicle's width, and a little daylight
   function planCascade(tracks, mainA, mainB, room) {
     var upper = [], lower = [], middle = [];
     tracks.forEach(function (t) {
@@ -1015,10 +1016,16 @@
   /* Where the two cross-side sweeps cross each other. One climbs from the
      in main to the far side of the station, the other falls from the out
      main to the near one, so they change places exactly once, between the
-     mains — the throat's one crossing. */
-  function sweepCross(a, b) {
-    var lo = Math.max(a.u0, b.u0), hi = Math.min(a.u1, b.u1), i, m;
-    var s0 = fanY(a, lo) - fanY(b, lo);
+     mains — the throat's one crossing. They need not leave their mains at
+     the same point (see sweepStart), so the swap is looked for across the
+     whole throat, with each sweep held at its main before it begins and on
+     its road after it lands. */
+  function sweepCross(a, b, T) {
+    var lo = 0, hi = T, i, m, s0 = fanY(a, 0) - fanY(b, 0), step = T / 200;
+    for (i = 0; i <= 200; i++) {
+      m = i * step;
+      if ((fanY(a, m) - fanY(b, m)) * s0 < 0) { hi = m; lo = m - step; break; }
+    }
     for (i = 0; i < 40; i++) {
       m = (lo + hi) / 2;
       if ((fanY(a, m) - fanY(b, m)) * s0 > 0) lo = m; else hi = m;
@@ -1071,28 +1078,62 @@
        platform begins. A goods line at the end has no platform, so what
        stops it there is a through freight held at its far starter still
        standing clear of the throat it came in by. */
-    function crossSide(roads, y0) {
+    function crossSide(roads, y0, us) {
       var n = roads.length, d = [Math.abs(roads[0].y - y0)], j, cum = 0, D = 0, Lt = Infinity;
       for (j = 1; j < n; j++) d.push(Math.abs(roads[j].y - roads[j - 1].y));
       for (j = 0; j < n; j++) D += d[j];
       for (j = 0; j < n; j++) {
         cum += d[j];
-        if (lim(roads[j]) !== Infinity) Lt = Math.min(Lt, (lim(roads[j]) - CASC_LEAD) * D / cum);
+        if (lim(roads[j]) !== Infinity) Lt = Math.min(Lt, (lim(roads[j]) - us) * D / cum);
       }
       if (!roads[n - 1].platform)
-        Lt = Math.min(Lt, (span - 2 * CASC_LEAD - 30 - CASC_FOUL - CASC_FIT) / (2 - d[n - 1] / D));
+        Lt = Math.min(Lt, (span - 2 * us - 30 - CASC_FOUL - CASC_FIT) / (2 - d[n - 1] / D));
       return d.map(function (x) { return Math.max(CASC_MIN_STEP, Lt * x / D); });
     }
-    var la = crossSide(outG, yIn), ld = crossSide(inG, yOut);
+    /* A sweep and the lead it runs towards start a main's width apart and
+       end a road's width apart, but in between the sweep crosses the whole
+       of the middle band in one go while the lead, bound for the far corner,
+       has barely begun to fall: the two pinch together partway across. Left
+       alone they come within half a vehicle's width of each other, which is
+       no gap at all — two moves that share no rail still cannot be signalled
+       together (cascadeTooClose), and the throat loses a third of its
+       parallel moves for want of room that isn't really missing.
+
+       So a sweep need not leave its main where the lead does. It carries
+       straight on — the main's own line, with the lead curving away from it —
+       and only begins to cross once the lead has fallen far enough that it
+       can do so a vehicle's width clear all the way. That is paid for in
+       length: the later it starts, the less of the throat is left for its
+       crossovers, so it is held back as little as will do. */
+    function sweepGap(y0, yEnd, us, l0, F) {
+      var W = Math.abs(yEnd - y0), sg = yEnd > y0 ? 1 : -1, min = Infinity, u, ys;
+      for (u = 0; u <= T; u += 2) {
+        ys = y0 + sg * W * smooth(Math.max(0, Math.min(1, (u - us) / l0)));
+        min = Math.min(min, Math.abs(fanY(F, u) - ys));
+      }
+      return min;
+    }
+    function sweepStart(roads, y0, F) {
+      var lo = CASC_LEAD, hi = T / 3, i, m;    // a third of the throat is as much as the crossovers can spare
+      function ok(us) { return sweepGap(y0, roads[0].y, us, crossSide(roads, y0, us)[0], F) >= CASC_WIDE + 4; }
+      if (ok(CASC_LEAD)) return CASC_LEAD;
+      // a set of roads this won't buy the width on gets the throat it had,
+      // not a wrecked one: the pairs that pinch are simply refused together
+      if (!ok(hi)) return CASC_LEAD;
+      for (i = 0; i < 20; i++) { m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; }
+      return hi;
+    }
+    var usA = sweepStart(outG, yIn, pc.DO.fan), usD = sweepStart(inG, yOut, pc.AI.fan);
+    var la = crossSide(outG, yIn, usA), ld = crossSide(inG, yOut, usD);
     // Where each sweep passes the middle road's level. Its line can only
     // begin past the later of the two, or the other sweep would cross it;
     // the two junctions are staggered so each stream has its own.
-    function passU(y0, yEnd, Ls) {
-      return CASC_LEAD + invSmooth(Math.abs(mid.y - y0) / Math.abs(yEnd - y0)) * Ls;
+    function passU(us, y0, yEnd, Ls) {
+      return us + invSmooth(Math.abs(mid.y - y0) / Math.abs(yEnd - y0)) * Ls;
     }
-    var midF = Math.max(passU(yIn, outG[0].y, la[0]), passU(yOut, inG[0].y, ld[0])) + CASC_PAST;
-    addFan('PI', CASC_LEAD, yIn, [mid, outG[0]], la[0], midF + 8);   // arrivals, across to the far side
-    addFan('PO', CASC_LEAD, yOut, [mid, inG[0]], ld[0], midF);       // departures, the same way
+    var midF = Math.max(passU(usA, yIn, outG[0].y, la[0]), passU(usD, yOut, inG[0].y, ld[0])) + CASC_PAST;
+    addFan('PI', usA, yIn, [mid, outG[0]], la[0], midF + 8);   // arrivals, across to the far side
+    addFan('PO', usD, yOut, [mid, inG[0]], ld[0], midF);       // departures, the same way
     function piece(id, a, b, ya, yb) { pc[id] = { id: id, kind: 'curve', u0: a, u1: b, y0: ya, y1: yb }; }
     var ua = pc.PI.u1, ud = pc.PO.u1;
     for (k = 1; k < nOut; k++) { piece('C' + k, ua, ua + la[k], outG[k - 1].y, outG[k].y); ua += la[k]; }
@@ -1106,7 +1147,7 @@
       start[last] = Math.min(start[last], fan.u1);
     });
     var e = { side: side, pc: pc, start: start, inG: inG, outG: outG, mid: mid, yIn: yIn, yOut: yOut, end: T };
-    e.cross = sweepCross(pc.PI.fan, pc.PO.fan);
+    e.cross = sweepCross(pc.PI.fan, pc.PO.fan, T);
     (p._ends = p._ends || {})[key] = e;
     return e;
   }
@@ -1409,7 +1450,6 @@
      points. At Kaveripuram (Realistic) a pair of west arrivals could be let
      in 80 past the points and then run side by side, all but touching, for
      another hundred. */
-  var CASC_WIDE = 40;          // a vehicle's width, and a little daylight
   function yOnRoute(P, x) {
     for (var i = 1; i < P.length; i++) {
       var a = P[i - 1], b = P[i];
@@ -1479,7 +1519,10 @@
           out.push(ladFrame(pts[0], inw, fan.sg * leadSlope(Math.abs(fan.y1 - fan.y0), L, fan.u0, q.br.u0), pts[3]));
         } else if (q.kind === 'curve') {
           out.push(ladFrame(pts[pts.length - 1], -inw, 0, pts[pts.length - 5]));
-        } else {
+        } else if (q.u0 <= CASC_LEAD + 0.5) {
+          // a lead divides from its main here; a sweep held back on the
+          // main (sweepStart) is the straight leg of that same division,
+          // and has no blades of its own where it starts to curve
           out.push(ladFrame(pts[0], inw, 0, pts[4]));
         }
       }
@@ -1770,9 +1813,12 @@
       ['W', 'E'].forEach(function (side) {
         var e = cascadeEnd(side), end = side === 'W' ? LAY.xWestEnd : LAY.xEastEnd, id, q;
         cends[side] = e;
-        // each main, from off-stage to where it bends onto the road beside it
-        segs.push(RY.makePath([{ x: end, y: e.yIn }, { x: ladX(side, CASC_LEAD), y: e.yIn }]));
-        segs.push(RY.makePath([{ x: end, y: e.yOut }, { x: ladX(side, CASC_LEAD), y: e.yOut }]));
+        // Each main, from off-stage to where it gives out: its own side's
+        // lead curves off it at CASC_LEAD, and what carries straight on is
+        // the cross-side sweep, which may hold the main's line a good way
+        // further before it begins to cross (see sweepStart).
+        segs.push(RY.makePath([{ x: end, y: e.yIn }, { x: ladX(side, e.pc.PI.fan.u0), y: e.yIn }]));
+        segs.push(RY.makePath([{ x: end, y: e.yOut }, { x: ladX(side, e.pc.PO.fan.u0), y: e.yOut }]));
         for (id in e.pc) segs.push(RY.makePath(cascPts(side, e.pc[id])));
       });
       // every road, from where its line begins at one end to the other
