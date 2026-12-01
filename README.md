@@ -61,8 +61,8 @@ there differently: the classic throat crosses itself everywhere and the
 cascade only once, and what the cascade loses instead is the length it
 takes to keep every route a vehicle's width from every other. Its throats
 need that length, so it is laid in a wider world (`worldW: 3600`) and the
-map draws smaller, and it allows the same half as much again on lateness
-(`lateness: 1.5`) as the other realistic stations.
+map draws smaller, and it allows the same extra time on lateness as the
+other realistic stations (`RY.lateAllowance`, below).
 
 ### Kaveripuram Junction is laid out and fitted out like an Indian station
 
@@ -307,11 +307,23 @@ rather than meeting in a scissors: a scissors puts a train from one main on
 to the other, and the other main is where the opposing stream lives, so
 every road behind it would be locked out at once.
 
-Its runs are longer and its throats slower to clear, so it allows half as
-much again on every lateness threshold and books its services that much more
-slack (`lateness: 1.5`, `lateF` in game.js): a service reads as late after
-about 1.1 minutes rather than 0.75, and is cancelled after 12 at the home
-signal rather than 8.
+Its runs are longer and its throats slower to clear, so it allows nearly
+twice as long on every lateness threshold and books its services that much
+more slack: a service reads as late after about 1.4 minutes rather than
+0.75, is cancelled after 15 at the home signal rather than 8, and is booked
+with 6.5 minutes of slack on its first shift rather than 3.4.
+
+How much more is measured off the throat rather than set by hand
+(`RY.lateAllowance`, `lateF` in game.js). A train standing at the home
+signal is waiting for the one in front to run clear of the throat, so what
+the wait costs is that run — the distance the leader must put behind it
+before the throat is free (`RY.entryClearX`), averaged over the roads, plus
+its own length. Against a fan throat's 340 px that comes to 1.9 here. It is
+derived because the two have to move together: widen the world, and the
+throat takes longer to clear, and an allowance left at its old figure would
+start booking services the station cannot keep. The same sum gives 1.4 for
+the shorter throat this one replaced, which had been carrying a hand-set
+1.5.
 
 Stepping road to road takes room, and holding each main straight for a
 third of the throat before it crosses takes more, so this station is laid
@@ -420,8 +432,9 @@ Two things are its own:
   Kaveripuram (Realistic)'s 0.78 and well under the 1.36 of a standard
   throat.
 
-It allows the same half-as-much-again on lateness (`lateness: 1.5`), for the
-same reason: longer runs, and throats that take longer to clear.
+Its allowance on lateness comes out at the same 1.9, for the same reason and
+by the same measurement: longer runs, and a throat that takes longer to
+clear.
 
 ### MGR Chennai Central is a different kind of station
 

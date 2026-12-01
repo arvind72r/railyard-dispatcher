@@ -9,10 +9,12 @@
   var LEVEL_SECS = 68;          // real seconds per shift
   var LATE_MAX   = 8;           // minutes late before a service is cancelled
   var LATE_AFTER = 0.75;        // minutes past booked before one reads as late
-  /* A station whose throats are longer and slower to clear (geom.js
-     def.lateness — Kaveripuram (Realistic)) allows that much more on every
-     lateness threshold, and books its services that much more slack. */
-  function lateF() { return (RY.station && RY.station.lateness) || 1; }
+  /* A station whose throats are longer and slower to clear allows that
+     much more on every lateness threshold, and books its services that
+     much more slack. The figure is measured off the throat itself
+     (geom.js RY.lateAllowance), so it keeps step with the geometry
+     instead of having to be remembered when the throat changes. */
+  function lateF() { return RY.lateAllowance ? RY.lateAllowance() : 1; }
   /* How far short of a red signal a train draws up. Stopped with its nose
      at the post, the driver's already past the head — it stands 34-42 to
      the side and well above eye level — so it's out of the cab view's

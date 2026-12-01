@@ -126,7 +126,6 @@
       id: 'northgate-real', name: 'Northgate Junction (Realistic)', difficulty: 'Advanced',
       throat: 'cascade',
       worldW: 3600,
-      lateness: 1.5,      // longer runs and throat blocks, as at the other two (game.js lateF)
       blurb: 'The same seven roads, through a throat laid like a real one: each main running out to the far road, the rest branching off it.',
       tracks: NORTHGATE_ROADS,
       islands: [[1, 2], [3, 4], [5, 6]]
@@ -415,7 +414,6 @@
     real.blurb = 'The same junction through a throat laid like a real one: every road stepped onto the next by crossovers.';
     real.throat = 'cascade';
     real.worldW = 3600;
-    real.lateness = 1.5;                // longer runs and throat blocks: half as much again on lateness (game.js lateF)
     RY.STATIONS.splice(kv + 1, 0, real);
   })();
 
@@ -439,7 +437,6 @@
     // road almost alongside one main, which a cascade throat has no use for
     real.band = [295, 815];
     real.worldW = 3600;
-    real.lateness = 1.5;                // longer runs and throat blocks: half as much again on lateness (game.js lateF)
     RY.STATIONS.splice(pz + 1, 0, real);
   })();
 
@@ -1478,6 +1475,36 @@
     (p._apart = p._apart || {})[key] = out;
     return out;
   }
+
+  /* How much more time this station's services get than a plain station's
+     (game.js lateF). A train standing at the home signal is waiting for
+     the one in front to run clear of the throat, so what the wait costs is
+     that run: the distance the leader must put behind it before the throat
+     is free (RY.entryClearX), plus its own length. A fan throat is 340
+     long and the train is most of the rest; a realistic throat is three or
+     four times that, and every road's run is measured rather than guessed.
+
+     Derived rather than set by hand, because the two must move together: a
+     throat laid in a wider world takes longer to clear, and an allowance
+     left behind at its old figure starts booking services it cannot keep.
+     (It comes out at 1.4 for the throat this replaced, which was carrying
+     a hand-set 1.5, and 1.9 for the one that replaced it.) A station may
+     still override it with `lateness` in its definition. */
+  var PLAIN_THROAT = 340,      // homeGap for a station with no realistic throat
+      TYPICAL_TRAIN = 450;     // the rakes these stations book run about this long
+  RY.lateAllowance = function () {
+    if (RY.station && RY.station.lateness) return RY.station.lateness;
+    var p = LAY.cascade, sum = 0, n = 0;
+    if (!p) return 1;
+    if (p._late) return p._late;
+    RY.TRACKS.forEach(function (t) {
+      var x = RY.entryClearX('W', t.id);
+      if (x === null) return;
+      sum += x - LAY.xWestHome; n++;
+    });
+    p._late = n ? Math.round(10 * (sum / n + TYPICAL_TRAIN) / (PLAIN_THROAT + TYPICAL_TRAIN)) / 10 : 1;
+    return p._late;
+  };
 
   RY.followClearX = function (side, lead, follow) {
     var p = LAY.cascade;
