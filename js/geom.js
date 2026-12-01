@@ -1676,10 +1676,21 @@
     return RY.makePath(p);
   };
 
-  /* Position at arc length s. */
+  /* Position at arc length s, which may run negative: a train queued on
+     the approach can be standing off the end of its own line, waiting for
+     room on it (game.js queueCapS). A line begins as the main, dead
+     straight off-stage, so carry it back along that straight rather than
+     piling everyone onto the first point of it. */
   RY.posAt = function (P, s, out) {
     var cum = P.cum, lo = 0, hi = cum.length - 1, mid, p0, p1, seg, t;
-    if (s <= 0) s = 0;
+    out = out || {};
+    if (s < 0) {
+      p0 = P.pts[0]; p1 = P.pts[1];
+      seg = cum[1] || 1;
+      out.x = p0.x + (p0.x - p1.x) * (-s) / seg;
+      out.y = p0.y + (p0.y - p1.y) * (-s) / seg;
+      return out;
+    }
     if (s >= P.len) s = P.len;
     while (lo < hi - 1) {
       mid = (lo + hi) >> 1;
@@ -1688,7 +1699,6 @@
     p0 = P.pts[lo]; p1 = P.pts[lo + 1];
     seg = cum[lo + 1] - cum[lo];
     t = seg > 0 ? (s - cum[lo]) / seg : 0;
-    out = out || {};
     out.x = p0.x + (p1.x - p0.x) * t;
     out.y = p0.y + (p1.y - p0.y) * t;
     return out;
@@ -1701,7 +1711,7 @@
   var TAN_D = 7, _ta = {}, _tb = {};
   RY.pathAt = function (P, s) {
     var p = RY.posAt(P, s);
-    var a = RY.posAt(P, Math.max(0, s - TAN_D), _ta);
+    var a = RY.posAt(P, s - TAN_D, _ta);
     var b = RY.posAt(P, Math.min(P.len, s + TAN_D), _tb);
     p.a = Math.atan2(b.y - a.y, b.x - a.x);
     return p;

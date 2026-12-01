@@ -571,17 +571,22 @@
   /* ================= per-frame simulation ================= */
   var QUEUE_GAP = 38;           // how far back a train waiting its turn stands from the one in front
   /* Where `tr` must stop to keep that gap behind `lead`, as a point on
-     tr's own path. The one in front may not be fully on its path yet, and
-     RY.pathAt clamps its tail to the line's start — so carry the tail back
-     by hand, and keep the answer off sAtX, which for an x short of the
-     start cannot tell that from one past the finish and answers with the
-     far end of the line. That let a train be released to run the length of
-     the station into the back of the one in front. */
+     tr's own path. Kept off sAtX, which for an x short of the line's start
+     cannot tell that from one past its finish and answers with the far end
+     of the line — that let a train be released to run the length of the
+     station into the back of the one in front.
+
+     The answer may be negative, and has to be allowed to be. The approach
+     runs 900 off-stage and a long train fills half of that, so the third
+     one in a queue has nowhere on its own line to stand. Answering 0 there
+     stood it on the line's first point — which is where the one in front
+     was already standing, and the one before that: trains arrived in a
+     heap. It stands off the end of the line instead (RY.posAt), still in
+     order and still its gap behind, and comes on to the line as room
+     appears. */
   function queueCapS(tr, lead) {
-    var ts = lead.s - lead.len, startX = lead.path.pts[0].x;
-    var tx = ts >= 0 ? lead.tailX() : startX + lead.dir * ts;
-    var capX = tx - tr.dir * QUEUE_GAP, mine = tr.path.pts[0].x;
-    if (tr.dir > 0 ? capX <= mine : capX >= mine) return 0;
+    var capX = lead.tailX() - tr.dir * QUEUE_GAP, mine = tr.path.pts[0].x;
+    if (tr.dir > 0 ? capX <= mine : capX >= mine) return (capX - mine) * tr.dir;
     return RY.sAtX(tr.path, capX);
   }
   function followTargets() {
@@ -607,7 +612,11 @@
         // its length from its own `s` can put the gap anywhere. Everyone
         // in this queue is on the same straight main, so x is exact.
         if (i > 0) tgt = Math.min(tgt, queueCapS(t, list[i - 1]));
-        t.targetS = Math.max(0, tgt);
+        // and the target is allowed to be negative: a train at the back of
+        // a deep queue is holding station off the end of its own line, and
+        // clamping it to 0 put it back on the line's first point — which is
+        // exactly where the one in front of it was standing
+        t.targetS = tgt;
       }
     });
   }

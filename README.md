@@ -554,6 +554,10 @@ fixed grouping of roads:
   their throats are long enough that one train can be well clear of another's
   path while both are still inside one, so a second train the same way is let
   in as soon as the one ahead is past the track they actually share.
+  A queue can run deeper than the approach is long — it only reaches 900 px
+  off-stage, and a long rake fills half of that — so trains at the back of
+  one stand off the end of the line, still in order and still their gap
+  behind, and come on to it as room appears (`queueCapS`, `RY.posAt`).
 
 The home signal reflects exactly this: it shows red while the road ahead is
 unset, and turns green the instant a route clear of every current conflict is

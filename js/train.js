@@ -228,10 +228,10 @@
 
   Train.prototype.tailS = function () { return this.s - this.len; };
   Train.prototype.headX = function () { return RY.posAt(this.path, this.s).x; };
-  Train.prototype.tailX = function () { return RY.posAt(this.path, Math.max(0, this.tailS())).x; };
+  Train.prototype.tailX = function () { return RY.posAt(this.path, this.tailS()).x; };
   Train.prototype.pos = function () { return RY.pathAt(this.path, this.s); };
   Train.prototype.mid = function () {
-    return RY.pathAt(this.path, Math.max(0, this.s - this.len / 2));
+    return RY.pathAt(this.path, this.s - this.len / 2);
   };
 
   /* Line speed outside, station speed over the pointwork — but eased
