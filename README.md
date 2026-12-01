@@ -201,7 +201,13 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
 - **Trains follow each other in.** An arriving train frees its entry throat
   once it is clear of every other route's points (`RY.entryClearX`), and the
   next one waiting at the home signal is let in as soon as the one ahead is
-  past the track their two routes share (`RY.followClearX`). A train still
+  past the track their two routes share (`RY.followClearX`) — and no sooner
+  than the point where the two are a vehicle's width apart on the ground,
+  which is measured off the curves rather than assumed. A fixed allowance
+  past the turnout is plenty on a crossover, but these leads and sweeps
+  leave tangent to the line they come off and open out slowly: two of them
+  can still be all but touching a long way past the points, and a train let
+  in on that reckoning runs up alongside the one in front. A train still
   clearing the throat is checked against by every other move until it's
   clear.
 - **A train running out to the far road frees the nearer ones as it passes

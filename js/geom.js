@@ -1400,6 +1400,38 @@
      track, picked up below. So a train running out to the far road frees
      the nearer ones behind it one by one, as it crosses them, instead of
      holding the whole lead until it is in among the platforms. */
+  /* How far in two routes at this end have to come before a train on one
+     is clear of a train on the other — measured off the curves themselves,
+     not guessed. CASC_FOUL is the usual allowance past a turnout, and on a
+     crossover it is plenty; but these leads and sweeps leave tangent to the
+     line they come off and open out slowly, so two of them can still be
+     within a vehicle's width of each other hundreds of units past the
+     points. At Kaveripuram (Realistic) a pair of west arrivals could be let
+     in 80 past the points and then run side by side, all but touching, for
+     another hundred. */
+  var CASC_WIDE = 40;          // a vehicle's width, and a little daylight
+  function yOnRoute(P, x) {
+    for (var i = 1; i < P.length; i++) {
+      var a = P[i - 1], b = P[i];
+      if ((a.x - x) * (b.x - x) <= 0 && a.x !== b.x) return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+    }
+    return null;
+  }
+  function cascadeApartX(side, a, b) {
+    var p = LAY.cascade, key = side + a + '|' + b;
+    if (p._apart && p._apart[key] !== undefined) return p._apart[key];
+    var A = cascadeRoute(side, 'in', a).pts, B = cascadeRoute(side, 'in', b).pts, u, x, ya, yb, out = null;
+    for (u = 0; u <= p.T + 400; u += 4) {
+      x = ladX(side, u);
+      ya = yOnRoute(A, x); yb = yOnRoute(B, x);
+      if (ya === null || yb === null) break;
+      if (Math.abs(ya - yb) >= CASC_WIDE) { out = x; break; }
+    }
+    if (out === null) out = ladX(side, p.T + 400);
+    (p._apart = p._apart || {})[key] = out;
+    return out;
+  }
+
   RY.followClearX = function (side, lead, follow) {
     var p = LAY.cascade;
     if (!p) return null;
@@ -1421,6 +1453,9 @@
     });
     var clear = RY.entryClearX(side, lead), x = ladX(side, u + CASC_FOUL);
     x = side === 'W' ? Math.min(x, clear) : Math.max(x, clear);
+    // ...but never before the two are a vehicle's width apart on the ground
+    var apart = cascadeApartX(side, lead, follow);
+    x = side === 'W' ? Math.max(x, apart) : Math.min(x, apart);
     (p._follow = p._follow || {})[key] = x;
     return x;
   };
