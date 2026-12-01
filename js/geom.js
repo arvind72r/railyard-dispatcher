@@ -125,7 +125,7 @@
     {
       id: 'northgate-real', name: 'Northgate Junction (Realistic)', difficulty: 'Advanced',
       throat: 'cascade',
-      worldW: 3000,
+      worldW: 3200,
       lateness: 1.5,      // longer runs and throat blocks, as at the other two (game.js lateF)
       blurb: 'The same seven roads, through a throat laid like a real one: each main running out to the far road, the rest branching off it.',
       tracks: NORTHGATE_ROADS,
@@ -414,7 +414,7 @@
     real.name = 'Kaveripuram Junction (Realistic)';
     real.blurb = 'The same junction through a throat laid like a real one: every road stepped onto the next by crossovers.';
     real.throat = 'cascade';
-    real.worldW = 3000;
+    real.worldW = 3200;
     real.lateness = 1.5;                // longer runs and throat blocks: half as much again on lateness (game.js lateF)
     RY.STATIONS.splice(kv + 1, 0, real);
   })();
@@ -438,7 +438,7 @@
     // the same, gentle, curve — the plain station's band leaves the middle
     // road almost alongside one main, which a cascade throat has no use for
     real.band = [295, 815];
-    real.worldW = 3000;
+    real.worldW = 3200;
     real.lateness = 1.5;                // longer runs and throat blocks: half as much again on lateness (game.js lateF)
     RY.STATIONS.splice(pz + 1, 0, real);
   })();

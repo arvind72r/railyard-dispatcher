@@ -60,7 +60,7 @@ moves may run at once at each end, the same twenty-one — though it gets
 there differently: the classic throat crosses itself everywhere and the
 cascade only once, and what the cascade loses instead is the length it
 takes to keep every route a vehicle's width from every other. Its throats
-need that length, so it is laid in a wider world (`worldW: 3000`) and the
+need that length, so it is laid in a wider world (`worldW: 3200`) and the
 map draws smaller, and it allows the same half as much again on lateness
 (`lateness: 1.5`) as the other realistic stations.
 
@@ -189,10 +189,12 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
   only begins to cross once the lead has fallen far enough that it can do
   so a vehicle's width clear the whole way (`sweepStart`). It is held back
   as little as will do, because every pixel it waits is a pixel its
-  crossovers no longer have: 43 to 81 px at Kaveripuram, 55 to 56 at
-  Northgate, 68 to 109 at Pazhayapuram. In exchange, no two moves in the
-  throat are refused for want of room any more — only the ones that
-  genuinely cross.
+  crossovers no longer have: 45 to 89 px at Kaveripuram, 60 to 66 at
+  Northgate, 80 to 121 at Pazhayapuram. The join costs nothing in
+  smoothness — a lead's curve begins with no slope and no curvature, so it
+  grows out of the straight rather than meeting it at an angle. In
+  exchange, no two moves in the throat are refused for want of room any
+  more — only the ones that genuinely cross.
 - **Beyond that first road the far side is stepped**, road to road, one
   crossover at a time. A lead out across the far side would have to cross
   roads this end's own lead has already begun, so those two streams step
@@ -201,7 +203,7 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
   across the station — the sweep off the main and the crossovers after it —
   is laid in proportion to how far it has to travel, so no one of them comes
   out sharper than the rest: every curve at Kaveripuram (Realistic) falls
-  between 0.17 and 0.79, against 1.36 for a typical curve in a standard
+  between 0.16 and 0.71, against 1.36 for a typical curve in a standard
   throat and 2.23 for the sharpest in the plain Kaveripuram's. What holds
   the sharpest of them back is the rule that a through
   freight standing at a goods line's starter must still fit clear of the
@@ -300,18 +302,22 @@ slack (`lateness: 1.5`, `lateF` in game.js): a service reads as late after
 about 1.1 minutes rather than 0.75, and is cancelled after 12 at the home
 signal rather than 8.
 
-Stepping road to road takes room, so this station is laid in a world half
-as wide again (`worldW: 3000`), and the map shows it smaller. The station
+Stepping road to road takes room, and holding each main straight before it
+crosses takes more, so this station is laid in a world two thirds as wide
+again (`worldW: 3200`), and the map shows it smaller. The width is set by
+the curves rather than the other way about: it is what the throat needs for
+nothing in it to come out sharper than it was before the mains were held
+back. The station
 sits in the middle of that world, so both ends get the same room and a
 train held at either home signal stands the same way onto the map — far
 enough in that you can see it waiting, which is the whole point of a home
-signal. Where each main divides by the home signal, one leg runs out 940 px
+signal. Where each main divides by the home signal, one leg runs out 1040 px
 as the lead to the far road on its own side; the other carries the main's
-line on 43 to 81 px and then sweeps 322 to 446 px across to the first road
-of the far side, the crossovers carrying on from there, 202 to 281 px each
+line on 45 to 89 px and then sweeps 358 to 496 px across to the first road
+of the far side, the crossovers carrying on from there, 225 to 312 px each
 — sweep and crossovers alike laid in proportion to how far each has to
 travel, so none is sharper than the rest. Every road branching off a
-lead gets a curve of 190 to 260 px, and a goods line, having no platform,
+lead gets a curve of 210 to 261 px, and a goods line, having no platform,
 lets its last crossover run on in toward the station, as long as a held
 through freight still fits clear of the throat it came in by.
 The steepest point anywhere is gentler than the typical curve in the
@@ -399,8 +405,8 @@ Two things are its own:
   gentle curve.
 - **Its roads are further apart** than Kaveripuram's — 130 against 85 — so
   every crossover has further to travel. Laid in the same width of world
-  (`worldW: 3000`), the steepest point anywhere is 0.70, gentler still than
-  Kaveripuram (Realistic)'s 0.79 and well under the 1.36 of a standard
+  (`worldW: 3200`), the steepest point anywhere is 0.63, gentler still than
+  Kaveripuram (Realistic)'s 0.71 and well under the 1.36 of a standard
   throat.
 
 It allows the same half-as-much-again on lateness (`lateness: 1.5`), for the
