@@ -623,9 +623,6 @@
      Positions run in u, inward from the home signal, mirrored at the two
      ends like the ladder's. */
   var CASC_LEAD = 26,      // home signal to where each main divides
-      CASC_BEND = 200,     // a main's bend onto the road beside it — long, so a train running
-      CASC_WYE = 160,      // in at speed eases over; and its other leg, onto the middle road
-      CASC_EDGE = 10,      // a bend's end to the first crossover off its road
       CASC_MARGIN = 16,    // end of the throat to the longest platform's ramp
       CASC_MIN_HOME = 160, // keep the home signal, and whoever waits at it, on stage: a train
                            // held there stands SIGNAL_SIGHT (80) short of it, and wants as
@@ -643,7 +640,7 @@
     if (!upper.length || !lower.length || middle.length !== 1) return null;
     upper.sort(function (a, b) { return b.y - a.y; });   // nearest main A first
     lower.sort(function (a, b) { return a.y - b.y; });   // nearest main B first
-    var us = CASC_LEAD + CASC_WYE + 6;                   // where the middle road's crossovers start
+    var us = CASC_LEAD;                                  // where each main's cross-side sweep starts
     if ((room - us) / Math.max(upper.length, lower.length) < CASC_MIN_STEP) return null;
     return { upper: upper, lower: lower, mid: middle[0], us: us, T: room };
   }
@@ -962,9 +959,12 @@
      clearance past the crossing — long and lazy, like the lead itself. */
   function leadOff(W, L, u0, u) { return W * smooth(Math.max(0, Math.min(1, (u - u0) / L))); }
   function leadSlope(W, L, u0, u) { return W * dsmooth(Math.max(0, Math.min(1, (u - u0) / L))) / L; }
-  function cascBranchAt(W, L, tMin, w, u0, cap) {
+  function cascBranchAt(W, L, tMin, w, u0, cap, floor) {
     var uc = u0 + invSmooth(w / W) * L;
-    var uLand = Math.min(uc + CASC_PAST, cap);
+    // `floor` holds a junction back past a crossing made by some OTHER
+    // sweep: where two of them cross the same road, its line can only
+    // begin past the later of the two
+    var uLand = Math.min(Math.max(uc + CASC_PAST, floor || 0), cap);
     if (uLand <= uc + 4) uLand = uc + 4;
     var D = Math.max(0.5, leadOff(W, L, u0, uLand) - w);
     var sl = Math.max(1e-6, leadSlope(W, L, u0, uLand));
@@ -988,15 +988,15 @@
     }
     return pts;
   }
-  function cascFan(key, u0, y0, roads, room, lim) {
+  function cascFan(key, u0, y0, roads, room, lim, maxL, floor) {
     var n = roads.length, outer = roads[n - 1];
     var W = Math.abs(outer.y - y0), sg = outer.y > y0 ? 1 : -1;
-    var L = Math.max(CASC_MIN_STEP, Math.min(room - u0, lim(outer) - u0)), fan, k, pass;   // room caps a goods line's lead
+    var L = Math.max(CASC_MIN_STEP, Math.min(room - u0, lim(outer) - u0, maxL === undefined ? Infinity : maxL)), fan, k, pass;   // room caps a goods line's lead
     for (pass = 0; pass < 6; pass++) {
       fan = { key: key, u0: u0, u1: u0 + L, y0: y0, y1: outer.y, sg: sg, branches: [] };
       var tMin = 0, worst = 1;
       for (k = 0; k < n - 1; k++) {
-        var w = Math.abs(roads[k].y - y0), br = cascBranchAt(W, L, tMin, w, u0, lim(roads[k]));
+        var w = Math.abs(roads[k].y - y0), br = cascBranchAt(W, L, tMin, w, u0, lim(roads[k]), floor);
         var b = { road: roads[k].id, t: br.t, u0: br.u0, u1: br.u1, D: br.D, H1: br.H1,
                   fan: fan, y0: y0 + sg * br.wt, y1: roads[k].y };
         fan.branches.push(b);
@@ -1008,6 +1008,22 @@
       L = Math.max(CASC_MIN_STEP, L * worst);
     }
     return fan;
+  }
+  function fanY(fan, u) {
+    return fan.y0 + fan.sg * leadOff(Math.abs(fan.y1 - fan.y0), fan.u1 - fan.u0, fan.u0, u);
+  }
+  /* Where the two cross-side sweeps cross each other. One climbs from the
+     in main to the far side of the station, the other falls from the out
+     main to the near one, so they change places exactly once, between the
+     mains — the throat's one crossing. */
+  function sweepCross(a, b) {
+    var lo = Math.max(a.u0, b.u0), hi = Math.min(a.u1, b.u1), i, m;
+    var s0 = fanY(a, lo) - fanY(b, lo);
+    for (i = 0; i < 40; i++) {
+      m = (lo + hi) / 2;
+      if ((fanY(a, m) - fanY(b, m)) * s0 > 0) lo = m; else hi = m;
+    }
+    return (lo + hi) / 2;
   }
   function cascadeEnd(side) {
     var p = LAY.cascade, key = side;
@@ -1021,12 +1037,8 @@
       var sp = RY.platSpan(r);
       return (side === 'W' ? sp.x0 - CASC_MARGIN - LAY.xWestHome : LAY.xEastHome - sp.x1 - CASC_MARGIN);
     }
-    // each main's second leg, over to the middle road; the two land a
-    // little apart so the road has a junction of its own for each stream
-    pc.PmIn = { id: 'PmIn', kind: 'curve', u0: CASC_LEAD, u1: CASC_LEAD + CASC_WYE, y0: yIn, y1: mid.y };
-    pc.PmOut = { id: 'PmOut', kind: 'curve', u0: CASC_LEAD, u1: CASC_LEAD + CASC_WYE - 8, y0: yOut, y1: mid.y };
-    function addFan(id, u0, y0, roads) {
-      var fan = cascFan(id, u0, y0, roads, T, lim);
+    function addFan(id, u0, y0, roads, maxL, floor) {
+      var fan = cascFan(id, u0, y0, roads, T, lim, maxL, floor);
       pc[id] = { id: id, kind: 'lead', fan: fan, u0: fan.u0, u1: fan.u1, y0: fan.y0, y1: fan.y1 };
       fan.branches.forEach(function (b, t) {
         pc[id + 'b' + t] = { id: id + 'b' + t, kind: 'branch', br: b, fk: id, u0: b.u0, u1: b.u1, y0: b.y0, y1: b.y1 };
@@ -1042,31 +1054,59 @@
     // Crossing to the far side is a different matter: a lead out of the
     // middle road would have to cross roads this end's own lead has
     // already begun. Those two streams step road to road instead, their
-    // crossovers laid end to end from the middle road outward.
+    // crossovers laid end to end.
+    //
+    // Their first step, though, is the other leg of the main itself, and
+    // it does not turn on to the middle road and off it again: it carries
+    // straight on as one sweep to the first road of the far side, with
+    // the middle road trailing off it like any other road off a lead. The
+    // price is that the two sweeps cross each other once, between the
+    // mains, where before each came to rest on the middle road. It costs
+    // nothing: they shared the middle road's line before, so no pair of
+    // moves that could run together then is refused now (cascadeClash).
     var span = LAY.xEastHome - LAY.xWestHome, nIn = inG.length, nOut = outG.length;
-    function chainL(roads, us) {
-      var l = Infinity, k, n = roads.length;
-      for (k = 1; k <= n; k++) l = Math.min(l, (lim(roads[k - 1]) - us) / k);
-      if (!roads[n - 1].platform) l = Math.min(l, (span - 2 * us - 30 - CASC_FOUL - CASC_FIT) / (2 * n - 1));
-      return Math.max(CASC_MIN_STEP, l);
+    /* How long each step of one cross-side stream is: in proportion to how
+       far it has to travel, so that no one of them comes out sharper than
+       the rest, and short enough that each road has been joined before its
+       platform begins. A goods line at the end has no platform, so what
+       stops it there is a through freight held at its far starter still
+       standing clear of the throat it came in by. */
+    function crossSide(roads, y0) {
+      var n = roads.length, d = [Math.abs(roads[0].y - y0)], j, cum = 0, D = 0, Lt = Infinity;
+      for (j = 1; j < n; j++) d.push(Math.abs(roads[j].y - roads[j - 1].y));
+      for (j = 0; j < n; j++) D += d[j];
+      for (j = 0; j < n; j++) {
+        cum += d[j];
+        if (lim(roads[j]) !== Infinity) Lt = Math.min(Lt, (lim(roads[j]) - CASC_LEAD) * D / cum);
+      }
+      if (!roads[n - 1].platform)
+        Lt = Math.min(Lt, (span - 2 * CASC_LEAD - 30 - CASC_FOUL - CASC_FIT) / (2 - d[n - 1] / D));
+      return d.map(function (x) { return Math.max(CASC_MIN_STEP, Lt * x / D); });
     }
-    var ua = pc.PmIn.u1 + 6, ud = pc.PmIn.u1 + 12;          // the departures' pair of junctions on the
-    var l2 = chainL(outG, ua), l1 = chainL(inG, ud);        // middle road straddles the arrivals'
+    var la = crossSide(outG, yIn), ld = crossSide(inG, yOut);
+    // Where each sweep passes the middle road's level. Its line can only
+    // begin past the later of the two, or the other sweep would cross it;
+    // the two junctions are staggered so each stream has its own.
+    function passU(y0, yEnd, Ls) {
+      return CASC_LEAD + invSmooth(Math.abs(mid.y - y0) / Math.abs(yEnd - y0)) * Ls;
+    }
+    var midF = Math.max(passU(yIn, outG[0].y, la[0]), passU(yOut, inG[0].y, ld[0])) + CASC_PAST;
+    addFan('PI', CASC_LEAD, yIn, [mid, outG[0]], la[0], midF + 8);   // arrivals, across to the far side
+    addFan('PO', CASC_LEAD, yOut, [mid, inG[0]], ld[0], midF);       // departures, the same way
     function piece(id, a, b, ya, yb) { pc[id] = { id: id, kind: 'curve', u0: a, u1: b, y0: ya, y1: yb }; }
-    piece('R', ua, ua + l2, mid.y, outG[0].y);
-    piece('Q', ud, ud + l1, mid.y, inG[0].y);
-    for (k = 1; k < nOut; k++) piece('C' + k, ua + k * l2, ua + (k + 1) * l2, outG[k - 1].y, outG[k].y);
-    for (k = 1; k < nIn; k++) piece('E' + k, ud + k * l1, ud + (k + 1) * l1, inG[k - 1].y, inG[k].y);
+    var ua = pc.PI.u1, ud = pc.PO.u1;
+    for (k = 1; k < nOut; k++) { piece('C' + k, ua, ua + la[k], outG[k - 1].y, outG[k].y); ua += la[k]; }
+    for (k = 1; k < nIn; k++) { piece('E' + k, ud, ud + ld[k], inG[k - 1].y, inG[k].y); ud += ld[k]; }
     // a road's own line begins at the outermost of its junctions
     RY.TRACKS.forEach(function (t) { start[t.id] = Infinity; });
-    start[mid.id] = Math.min(pc.PmIn.u1, pc.PmOut.u1);
-    [['AI', inG], ['DO', outG]].forEach(function (g) {
+    [['AI', inG], ['DO', outG], ['PI', [mid, outG[0]]], ['PO', [mid, inG[0]]]].forEach(function (g) {
       var fan = pc[g[0]].fan, roads = g[1];
       fan.branches.forEach(function (b) { start[b.road] = Math.min(start[b.road], b.u1); });
       var last = roads[roads.length - 1].id;
       start[last] = Math.min(start[last], fan.u1);
     });
     var e = { side: side, pc: pc, start: start, inG: inG, outG: outG, mid: mid, yIn: yIn, yOut: yOut, end: T };
+    e.cross = sweepCross(pc.PI.fan, pc.PO.fan);
     (p._ends = p._ends || {})[key] = e;
     return e;
   }
@@ -1096,22 +1136,16 @@
     }
     if (way === 'in') {
       if (ki >= 0) fanTo('AI', e.inG, ki);
-      else {
-        take('PmIn');
-        if (ko >= 0) {
-          run(e.mid.id, pc.R.u0); take('R');
-          for (j = 1; j <= ko; j++) { run(e.outG[j - 1].id, pc['C' + j].u0); take('C' + j); }
-        }
-      }
+      else if (ko >= 0) {
+        fanTo('PI', [e.mid, e.outG[0]], 1);
+        for (j = 1; j <= ko; j++) { run(e.outG[j - 1].id, pc['C' + j].u0); take('C' + j); }
+      } else fanTo('PI', [e.mid, e.outG[0]], 0);       // the middle road itself
     } else {
       if (ko >= 0) fanTo('DO', e.outG, ko);
-      else {
-        take('PmOut');
-        if (ki >= 0) {
-          run(e.mid.id, pc.Q.u0); take('Q');
-          for (j = 1; j <= ki; j++) { run(e.inG[j - 1].id, pc['E' + j].u0); take('E' + j); }
-        }
-      }
+      else if (ki >= 0) {
+        fanTo('PO', [e.mid, e.inG[0]], 1);
+        for (j = 1; j <= ki; j++) { run(e.inG[j - 1].id, pc['E' + j].u0); take('E' + j); }
+      } else fanTo('PO', [e.mid, e.inG[0]], 0);
     }
     run(id, Math.max(e.end, at));
     var y0 = way === 'in' ? e.yIn : e.yOut, pts = [{ x: ladX(side, 0), y: y0 }], yOf = {};
@@ -1130,8 +1164,16 @@
   /* Two routes through the same end clash if they share a crossover, or
      any part of a road's line — a turnout included, which is a point both
      stretches touch. */
+  function takesPiece(r, id) {
+    for (var i = 0; i < r.steps.length; i++) if (r.steps[i].piece === id) return true;
+    return false;
+  }
+  function sweepsCross(r1, r2) {
+    return (takesPiece(r1, 'PI') && takesPiece(r2, 'PO')) || (takesPiece(r1, 'PO') && takesPiece(r2, 'PI'));
+  }
   function cascadeClash(r1, r2) {
     var i, j, a, b;
+    if (sweepsCross(r1, r2)) return true;      // the throat's one crossing
     for (i = 0; i < r1.steps.length; i++) {
       a = r1.steps[i];
       for (j = 0; j < r2.steps.length; j++) {
@@ -1277,8 +1319,9 @@
   /* The track two routes through one end share, as a span of u: the piece
      both take, or the stretch of a road both run along. Null when they
      share none — they can then run at once whatever either is doing. */
-  function cascadeShared(r1, r2, pc) {
-    var lo = Infinity, hi = -Infinity;
+  function cascadeShared(r1, r2, e) {
+    var pc = e.pc, lo = Infinity, hi = -Infinity;
+    if (sweepsCross(r1, r2)) { lo = Math.min(lo, e.cross); hi = Math.max(hi, e.cross); }
     r1.steps.forEach(function (a) {
       r2.steps.forEach(function (b) {
         var u0, u1;
@@ -1303,7 +1346,7 @@
     if (!p) return null;
     var key = side + dep + '>' + arr;
     if (p._dclear && p._dclear[key] !== undefined) return p._dclear[key];
-    var sh = cascadeShared(cascadeRoute(side, 'out', dep), cascadeRoute(side, 'in', arr), cascadeEnd(side).pc);
+    var sh = cascadeShared(cascadeRoute(side, 'out', dep), cascadeRoute(side, 'in', arr), cascadeEnd(side));
     var x = sh ? ladX(side, sh.u0 - CASC_FOUL) : null;
     (p._dclear = p._dclear || {})[key] = x;
     return x;
@@ -1321,7 +1364,7 @@
     if (!p) return null;
     var key = side + arr + '<' + dep;
     if (p._aclear && p._aclear[key] !== undefined) return p._aclear[key];
-    var sh = cascadeShared(cascadeRoute(side, 'in', arr), cascadeRoute(side, 'out', dep), cascadeEnd(side).pc);
+    var sh = cascadeShared(cascadeRoute(side, 'in', arr), cascadeRoute(side, 'out', dep), cascadeEnd(side));
     var x = sh && sh.u1 !== Infinity ? ladX(side, sh.u1 + CASC_FOUL) : null;
     (p._aclear = p._aclear || {})[key] = x;
     return x;

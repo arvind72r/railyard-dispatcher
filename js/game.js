@@ -312,9 +312,27 @@
     return Infinity;
   }
 
+  /* Whoever is standing in front of `tr` on the approach, still waiting
+     for a road of its own. A train queued behind another is on the same
+     running line, so it cannot be signalled past it however clear the
+     road it is offered: it would run straight into the back of it. Once
+     the one in front has a road, this stops applying and the ordinary
+     throat check takes over, which is what lets the two follow each other
+     in (canFollow). */
+  function queuedBehind(tr) {
+    for (var i = 0, o; i < G.trains.length; i++) {
+      o = G.trains[i];
+      if (o === tr || o.yardOrigin || o.dir !== tr.dir || o.state !== 'approach') continue;
+      if (tr.dir > 0 ? o.headX() > tr.headX() : o.headX() < tr.headX()) return o;
+    }
+    return null;
+  }
+
   function routeBlocked(tr, track) {
     var own = G.trackOwner[track.id];
     if (own && !roadFollowOK(tr, track, own)) return track.short + ' occupied by ' + trName(own);
+    var q = queuedBehind(tr);
+    if (q) return 'behind ' + trName(q) + ' on the approach — that one goes first';
     var ent = entSide(tr), side = ent === 'W' ? 'West' : 'East';
     var c = throatConflict(ent, tr, track.id);
     if (c) {
@@ -473,6 +491,7 @@
     var slack = Math.max(1.2, 3.4 - (G.level - 1) * 0.24) * lateF();
     tr.sched = G.gameT + est + slack;
     tr.schedDep = tr.sched + tr.cfg.dwell;
+    placeOnApproach(tr);
     G.trains.push(tr);
   }
 
@@ -511,6 +530,7 @@
       if (e.dir > 0) {
         if (G.gameT < e.t - YARD_ARRIVE_LEAD) continue;
         tr = new RY.Train(e.type, 1, G.gameT);
+        placeOnApproach(tr);
         tr.sched = e.t;
         tr.schedDep = e.t + tr.cfg.dwell;
         tr.svcName = e.name;
@@ -531,8 +551,37 @@
     }
   }
 
+  /* A train is born with its whole length on the line, just off stage
+     (train.js). If the one already at the back of the approach hasn't
+     drawn clear of that spot, start the newcomer further back still —
+     part of it simply not on the line yet — rather than on top of it. */
+  function placeOnApproach(tr) {
+    var lead = null, i, o;
+    for (i = 0; i < G.trains.length; i++) {
+      o = G.trains[i];
+      if (o.yardOrigin || o.dir !== tr.dir || !o.path) continue;
+      if (o.state !== 'approach' && o.state !== 'routed') continue;
+      if (!lead || (tr.dir > 0 ? o.headX() < lead.headX() : o.headX() > lead.headX())) lead = o;
+    }
+    if (lead) tr.s = Math.min(tr.s, queueCapS(tr, lead));
+  }
+
   /* ================= per-frame simulation ================= */
   var QUEUE_GAP = 38;           // how far back a train waiting its turn stands from the one in front
+  /* Where `tr` must stop to keep that gap behind `lead`, as a point on
+     tr's own path. The one in front may not be fully on its path yet, and
+     RY.pathAt clamps its tail to the line's start — so carry the tail back
+     by hand, and keep the answer off sAtX, which for an x short of the
+     start cannot tell that from one past the finish and answers with the
+     far end of the line. That let a train be released to run the length of
+     the station into the back of the one in front. */
+  function queueCapS(tr, lead) {
+    var ts = lead.s - lead.len, startX = lead.path.pts[0].x;
+    var tx = ts >= 0 ? lead.tailX() : startX + lead.dir * ts;
+    var capX = tx - tr.dir * QUEUE_GAP, mine = tr.path.pts[0].x;
+    if (tr.dir > 0 ? capX <= mine : capX >= mine) return 0;
+    return RY.sAtX(tr.path, capX);
+  }
   function followTargets() {
     [1, -1].forEach(function (dir) {
       // A yard-origin service isn't on the shared approach line at all —
@@ -555,7 +604,7 @@
         // from this one's for the same point on the ground, so subtracting
         // its length from its own `s` can put the gap anywhere. Everyone
         // in this queue is on the same straight main, so x is exact.
-        if (i > 0) tgt = Math.min(tgt, RY.sAtX(t.path, list[i - 1].tailX() - t.dir * QUEUE_GAP));
+        if (i > 0) tgt = Math.min(tgt, queueCapS(t, list[i - 1]));
         t.targetS = Math.max(0, tgt);
       }
     });

@@ -51,8 +51,9 @@ Only the throat differs — it is the cascade throat the two Indian realistic
 stations use (`throat: 'cascade'`), described in full under Kaveripuram
 (Realistic) below. In short: each main runs out as one long lead to the far
 road on its own side, every nearer road branching off that lead, and the
-main's other leg crosses to the middle road to reach the far side. Nothing
-crosses anything.
+main's other leg sweeping straight across to the far side, with the middle
+road trailing off it. The only thing that crosses anything is those two
+sweeps, which cross each other once.
 
 It allows exactly the moves the classic Northgate does — the two throats'
 interlocking tables are identical — so it plays the same and only looks
@@ -153,7 +154,7 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
 - **Each main runs out to the far road.** At each end one main runs in and
   one runs out, and each divides right by the home signal. One leg sweeps
   out as a single lead to the outermost road on its own side, carrying on as
-  that road; the other crosses to the middle road (4). So a train coming
+  that road; the other sweeps across to the far side. So a train coming
   from the west for road 8 runs straight in off its main, without stepping
   across anything — and the throat reaches the corner of the map instead of
   leaving it empty.
@@ -164,18 +165,29 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
   where the lead crossed that road's level — so the road's own line begins
   beyond the crossing and the two never cross. They come out as long and as
   lazy as the lead itself.
-- **Nothing in the throat is much sharper than anything else.** The leg over
-  to the middle road is kept short so the chain beyond it can be long: every
-  curve at Kaveripuram (Realistic) falls between 0.18 and 0.76, against 1.36
-  for a typical curve in a standard throat. The sharpest are the four
-  crossovers that step from the middle road out to the far side, and what
-  holds them back is the rule that a through freight standing at a goods
-  line's starter must still fit clear of the throat it came in by: a longer
-  crossover lands deeper, which pushes that starter deeper still.
-- **The far side is reached across the middle road**: off the main's other
-  leg onto road 4, then road to road, one crossover at a time. A lead out of
-  the middle road would have to cross roads this end's own lead has already
-  begun, so those two streams step instead.
+- **The other leg does not stop at the middle road.** It would be shorter
+  to run it on to road 4, flatten it there and start a fresh curve off the
+  other side — but a train would then take a bend, a flat and another bend
+  where one sweep would do, and the eye reads the flat as a kink. So the leg
+  carries straight on, in a single sweep from the main to the first road of
+  the far side, with the middle road trailing off it like any other road off
+  a lead. The price is that the two sweeps cross each other once, between
+  the mains; nothing else in the throat crosses anything. That costs no
+  moves, because the two shared the middle road's line before and so could
+  never run together anyway (cascadeClash).
+- **Beyond that first road the far side is stepped**, road to road, one
+  crossover at a time. A lead out across the far side would have to cross
+  roads this end's own lead has already begun, so those two streams step
+  instead.
+- **Nothing in the throat is much sharper than anything else.** Each stream
+  across the station — the sweep off the main and the crossovers after it —
+  is laid in proportion to how far it has to travel, so no one of them comes
+  out sharper than the rest: every curve at Kaveripuram (Realistic) falls
+  between 0.25 and 0.72, against 1.36 for a typical curve in a standard
+  throat. What holds the sharpest of them back is the rule that a through
+  freight standing at a goods line's starter must still fit clear of the
+  throat it came in by: a longer crossover lands deeper, which pushes that
+  starter deeper still.
 - Arrivals and departures never share a lead or a crossover: each road
   carries two junctions, one for each stream. Where their crossovers share
   the gap between two roads, the departure's lies nearer the signal.
@@ -242,12 +254,13 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
   goods line, whose crossovers reach in to the platform end, keeps the one
   signal. Every signal has an overhead-line mast at it.
 
-There are no diamonds anywhere. An arrival into a road never uses track a
-departure from a road beyond it needs, so, for example, a train arriving
-from the west into road 3 can run while one leaves road 2 for the west. That
-is the most simultaneous moves any layout of these roads can allow, and the
-same as plain Kaveripuram's. The two play alike; this one looks the way a
-real throat is worked.
+The only diamond is where the two sweeps cross, and it refuses nothing that
+was allowed without it. An arrival into a road never uses track a departure
+from a road beyond it needs, so, for example, a train arriving from the west
+into road 3 can run while one leaves road 2 for the west. That is the most
+simultaneous moves any layout of these roads can allow, and the same as
+plain Kaveripuram's. The two play alike; this one looks the way a real
+throat is worked.
 
 Its runs are longer and its throats slower to clear, so it allows half as
 much again on every lateness threshold and books its services that much more
@@ -260,14 +273,14 @@ as wide again (`worldW: 3000`), and the map shows it smaller. The station
 sits in the middle of that world, so both ends get the same room and a
 train held at either home signal stands the same way onto the map — far
 enough in that you can see it waiting, which is the whole point of a home
-signal. Where each main divides by the home signal, the lead is long and
-easy and the leg across to the middle road is kept short (160 px), so the
-chain beyond it can be long. That chain — the longest run of steps, from
-beyond the mains through road 4 and out to the outermost road — sets the
-crossovers' length: four laid end to end, about 211 px each. Every other
-crossover stretches to fill its own gap, 210 to 300 px, and a goods line,
-having no platform, lets its last crossover run on in toward the station, as
-long as a held through freight still fits clear of the throat it came in by.
+signal. Where each main divides by the home signal, one leg runs out 940 px
+as the lead to the far road on its own side; the other sweeps 353 px across
+to the first road of the far side and the crossovers carry on from there,
+222 px each — sweep and crossovers alike laid in proportion to how far each
+has to travel, so none is sharper than the rest. Every road branching off a
+lead gets a curve of 210 to 260 px, and a goods line, having no platform,
+lets its last crossover run on in toward the station, as long as a held
+through freight still fits clear of the throat it came in by.
 The steepest point anywhere is gentler than the typical curve in the
 standard throat.
 
@@ -337,22 +350,23 @@ that runs through it belong to the steam era:
 
 The steam-era station through the same cascade throat as Kaveripuram
 (Realistic) — each main running out as a lead to the far road on its own
-side with the nearer roads branching off it, the far side reached across the
-middle road, and no diamonds anywhere. Everything else is the plain
+side with the nearer roads branching off it, the far side reached by one
+sweep across and crossovers after it, and no diamonds but the one where the
+two sweeps cross. Everything else is the plain
 station's: the same five roads, the same WP and WG engines, the same
 semaphores, and the same stone platforms under their cast-iron canopies.
 
 Two things are its own:
 
 - **Its roads sit square about the mains.** The plain station's `band` leaves
-  the middle road almost alongside one main, which is no use to a throat that
-  crosses there, so this one uses `band: [295, 815]`. Platform 3 then lies
-  midway between the mains and each main's two legs are the same gentle
-  curve.
+  the middle road almost alongside one main, which is no use to a throat
+  that sweeps across there, so this one uses `band: [295, 815]`. Platform 3
+  then lies midway between the mains and each main's two legs are the same
+  gentle curve.
 - **Its roads are further apart** than Kaveripuram's — 130 against 85 — so
   every crossover has further to travel. Laid in the same width of world
-  (`worldW: 3000`), the steepest point anywhere is 0.64, gentler still than
-  Kaveripuram (Realistic)'s 0.76 and well under the 1.36 of a standard
+  (`worldW: 3000`), the steepest point anywhere is 0.62, gentler still than
+  Kaveripuram (Realistic)'s 0.72 and well under the 1.36 of a standard
   throat.
 
 It allows the same half-as-much-again on lateness (`lateness: 1.5`), for the
@@ -469,7 +483,10 @@ fixed grouping of roads:
   before they reach theirs, so nothing about it is actually in the way.
 - Two moves in the *same* direction always conflict, no matter the roads:
   they share the one running main that gets them there, so they're still
-  strictly first-come-first-served. The realistic stations are the exception:
+  strictly first-come-first-served — and a train queued behind another that
+  is still waiting for a road cannot be signalled past it at all, whatever
+  road you offer it: it is on the same running line, behind it.
+  The realistic stations are the exception to the first part:
   their throats are long enough that one train can be well clear of another's
   path while both are still inside one, so a second train the same way is let
   in as soon as the one ahead is past the track they actually share.
