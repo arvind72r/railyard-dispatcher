@@ -216,13 +216,34 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
 - Arrivals and departures never share a lead or a crossover: each road
   carries two junctions, one for each stream. Where their crossovers share
   the gap between two roads, the departure's lies nearer the signal.
-- **Each road's starter signal stands out by its own branch** (`RY.starterX`),
-  as close to where its departures leave as it safely can. A train waiting at
-  it, including a through train held there for the throat beyond, stands on
-  track that is its road's alone, clear of every other route's points. A
-  starter whose post would stand on a crossover moves to the road's other
-  side, or back toward the platform, and no overhead-line mast is planted on
-  track (`RY.trackClear`).
+- **Each road's advanced starter stands as far out as a train can stand
+  clear** (`RY.starterX`, `starterAdv`). A train waiting at one has no route
+  through the throat yet, and so holds no part of it — nothing is locked
+  against it, which is only safe while nothing that may be let past can
+  reach it. So it is put at the furthest point out along the departure route
+  from which the train, body and all, is still a vehicle's width clear of
+  every route another road could be given at that end, measured off the
+  curves. A fixed allowance past the turnout will not do here, for the same
+  reason it will not do for a train following another in (`RY.followClearX`
+  below): this pointwork is long and lazy and leaves tangent to the line it
+  comes off, so a train standing the usual eighty units past where another
+  route quits its line was only thirteen clear of that route at Kaveripuram
+  (Realistic), eight at Pazhayapuram (Realistic) — a hand's breadth, on
+  trains thirty-seven wide. Measured instead, the closest a train standing
+  at one of these signals now comes to any other road's route is forty.
+- For most roads the clear point is a little short of where their departures
+  branch off. For the first and last road at each end — whose own line is
+  the outermost thing in the throat, the lead itself or the last crossover
+  of a chain, with nothing running beyond it — it is far out along that
+  line: 464 px out at Northgate (Realistic)'s goods loop and its road 6,
+  600 at Pazhayapuram (Realistic)'s roads 1 and 4, where before there was
+  nowhere to stand between the platform and the throat at all. A post that
+  would stand on a crossover moves to the other side of the line it
+  governs, or back toward the platform, and no overhead-line mast is
+  planted on track (`RY.trackClear`). Out in the throat a post stands
+  beside the curve its train is actually on, not beside the road it came
+  off, and the wire over a road stops where the road's own line does
+  (`RY.roadLineX`).
 - **Trains follow each other in.** An arriving train frees its entry throat
   once it is clear of every other route's points (`RY.entryClearX`), and the
   next one waiting at the home signal is let in as soon as the one ahead is
@@ -277,14 +298,17 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
   (`roadHoldS`) until the road beyond it is clear too. One arriving from the
   same end the other is leaving by still waits for it to be off the road:
   the two would meet head on.
-- **Two signals to leave by.** Each platform also has a starter of its own at
-  its end (`RY.platStarterPos`), with the one at the branch as its advanced
-  starter. A train booked away leaves the platform on the first as soon as
-  the road ahead is clear, and waits at the second for its route through the
-  throat — so it is away on time instead of sitting in the platform holding
-  the road while the throat clears, and whatever is behind it can berth. A
-  goods line, whose crossovers reach in to the platform end, keeps the one
-  signal. Every signal has an overhead-line mast at it.
+- **Two signals to leave by.** Every road has a station starter at the
+  platform end as well (`RY.platStarterPos`), standing on its own line, and
+  the one out in the throat is its advanced starter. A train booked away leaves
+  the platform on the station starter as soon as the road ahead is clear,
+  and waits at the advanced starter for its route through the throat: it is
+  away on time instead of sitting in the platform holding the road while the
+  throat clears, and whatever is behind it can berth. The station starter
+  asks nothing about the throat at all. Where the two would come out within
+  60 px of each other the road has just the one, at the platform end; as
+  laid, none of them do. Every signal standing on a road has an
+  overhead-line mast at it.
 
 The only diamond is where the two sweeps cross. An arrival into a road
 never uses track a departure from a road beyond it needs, so, for example,
@@ -664,8 +688,9 @@ the engine in front of the view.
   cleared past and it shows green; the starter at the end of your platform
   stands at red until you're allowed to leave. Signals for the other
   direction show you their backs. Each platform road's overhead-line masts
-  are spaced so one stands at each of its starter signals and carries it,
-  so no mast ever stands between you and the signal you're reading.
+  are spaced so one stands at each of the starters on the road itself and
+  carries it, so no mast ever stands between you and the signal you're
+  reading.
 - **The trains are modelled, not boxed.** Every vehicle is built to match
   what the map draws for it: multiple units with raked, streamlined cabs,
   doors and window rows; electric locomotives with warning-yellow cabs at

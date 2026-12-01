@@ -1261,11 +1261,16 @@
     for (i = 0; i < T.length && wired; i++) {
       // from 30 outside one starter to 30 outside the other, so a mast
       // stands at each to carry it (see roadMasts) — the throat's edges,
-      // or in a cascade throat, out by each road's own branch
-      var oleWest = L.terminus ? RY.platSpan(T[i]).x0 : RY.starterX('W', i) - 30;
-      var oleEast = L.terminus ? L.xThroatE : RY.starterX('E', i) + 30;
+      // or in a cascade throat, out by each road's own branch, and never
+      // further out than the road's own line goes (RY.roadLineX): the
+      // outermost roads' advanced starters stand out on the throat's
+      // leads, where there is no road to carry a wire
+      var oleWest = L.terminus ? RY.platSpan(T[i]).x0
+                               : Math.max(RY.starterX('W', i) - 30, RY.roadLineX('W', i));
+      var oleEast = L.terminus ? L.xThroatE
+                               : Math.min(RY.starterX('E', i) + 30, RY.roadLineX('E', i));
       var road = RY.makePath([{ x: oleWest, y: T[i].y }, { x: oleEast, y: T[i].y }]);
-      // a cascade road's platform starters stand along it too, so they get
+      // a cascade road's station starters stand along it too, so they get
       // a mast of their own rather than one landing in front of them
       var fixed = L.terminus ? null : ['W', 'E'].map(function (sd) {
         var q = RY.platStarterPos && RY.platStarterPos(sd, i);

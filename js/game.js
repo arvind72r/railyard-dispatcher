@@ -1063,17 +1063,21 @@
       // by itself clearance, or the signal would read green the moment
       // it's assigned a road, long before it's allowed to cross.
       var ready = o && (o.stops ? o.state === 'depart' : o.gateCleared);
-      // 30 in from each throat, or (a cascade) by the road's own branch, on
-      // whichever side of the road its post is clear of the crossovers
+      // 30 in from each throat, or (a cascade) the road's advanced starter,
+      // out where its departures leave it — which for the outermost roads
+      // is a long way out along the line they leave by, so each post
+      // stands beside the line it governs out there (starterPos's own y,
+      // not the road's), on whichever side of it the post stands clear of
+      // the crossovers
       var pE = RY.starterPos('E', i), pW = RY.starterPos('W', i);
-      sig(pE.x, T[i].y + pE.dy, ready && o.dir > 0 && !pastSignal(o, pE.x), 1, T[i].y);
-      sig(pW.x, T[i].y + pW.dy, ready && o.dir < 0 && !pastSignal(o, pW.x), -1, T[i].y);
-      // where the road has one, its platform starter: clear once the train
+      sig(pE.x, pE.y + pE.dy, ready && o.dir > 0 && !pastSignal(o, pE.x), 1, pE.y);
+      sig(pW.x, pW.y + pW.dy, ready && o.dir < 0 && !pastSignal(o, pW.x), -1, pW.y);
+      // and its station starter at the platform end: clear once the train
       // is away, the advanced starter above holding it for the throat
       var qE = RY.platStarterPos('E', i), qW = RY.platStarterPos('W', i);
       var away = o && (o.state === 'depRun' || o.state === 'depart' || o.gateCleared);
-      if (qE) sig(qE.x, T[i].y + qE.dy, away && o.dir > 0 && !pastSignal(o, qE.x), 1, T[i].y);
-      if (qW) sig(qW.x, T[i].y + qW.dy, away && o.dir < 0 && !pastSignal(o, qW.x), -1, T[i].y);
+      if (qE) sig(qE.x, qE.y + qE.dy, away && o.dir > 0 && !pastSignal(o, qE.x), 1, qE.y);
+      if (qW) sig(qW.x, qW.y + qW.dy, away && o.dir < 0 && !pastSignal(o, qW.x), -1, qW.y);
     }
     return out;
   }

@@ -1229,14 +1229,21 @@
     }
     return false;
   }
-  /* Where road id's starter signal stands at one end — the signal a train
-     leaving that way waits at, and where a through train holds if the
-     throat beyond is busy (train.js sFarGate). Usually 30 in from the
-     throat. In a cascade throat a road's own line runs on out past that,
-     so its starter goes as close as it safely can to where its departures
-     branch off: just past the branch, but past the fouling point of every
-     other route that touches the line too, so a train standing at it
-     stands on track that's its road's alone. */
+  /* The signals a road has at one end, and where they stand.
+
+     A train leaving waits at its road's starter for its route through the
+     throat, and a through train holds at the far end's if the throat
+     beyond is still busy (train.js sFarGate). Outside a realistic throat
+     that is one signal, 30 in from the throat.
+
+     A cascade throat is long and a road runs on out into it, so there a
+     road has two. The station starter stands on the road's own line at
+     the platform end: a train draws out of the platform on that one as
+     soon as the road ahead is clear, instead of standing in the platform
+     holding the road while the throat clears. The advanced starter stands
+     out where its departures leave the road, and that is where it waits
+     for its route. cascadeSignals puts the two together; starterOwn and
+     starterAdv work out how far in and how far out each may go. */
   /* Is (x, y) at least r clear of every rail laid — somewhere a post can
      stand? The trackwork is taken once per station. */
   var clearOf = null;
@@ -1261,61 +1268,19 @@
   };
   var POST_CLEAR = 18;     // a signal post or mast this far from any rail stands clear of the track
 
-  /* Where a starter actually stands: x along its road, and dy, which side
-     of it (the west starters stand on the north side, the east ones on the
-     south). In a cascade throat, crossovers run between the roads out
-     there, so a post that would land on one moves to the road's other
-     side, or failing that, back toward the platform until it's clear —
-     which only ever has a train stop a little sooner. */
-  RY.starterPos = function (side, id) {
-    var dy = side === 'W' ? -34 : 34, y = RY.TRACKS[id].y, k, s;
-    if (!LAY.cascade) return { x: side === 'W' ? LAY.xThroatW + 30 : LAY.xThroatE - 30, dy: dy };
-    var x = starterBase(side, id);
-    var p = LAY.cascade, key = side + id;
-    if (p._post && p._post[key]) return p._post[key];
-    var out = { x: x, dy: dy }, inw = side === 'W' ? 1 : -1;
-    search: for (k = 0; k <= 40; k++) {
-      for (s = 0; s < 2; s++) {
-        var d = s ? -dy : dy, xx = x + inw * k * 10;
-        if (RY.trackClear(xx, y + d, POST_CLEAR)) { out = { x: xx, dy: d }; break search; }
-      }
-    }
-    (p._post = p._post || {})[key] = out;
-    return out;
-  };
+  var SIG_APART = 60;      // nearer the station starter than this and an advanced starter is no signal at all
+  var YS_STEP = 4;         // how finely the clearance below is measured along the throat
 
-  RY.starterX = function (side, id) { return RY.starterPos(side, id).x; };
-
-  /* A cascade throat is long, and a road's starter stands right out at its
-     own branch, so a train booked away would otherwise sit in the platform
-     holding the whole road while the throat cleared. Instead the platform
-     end gets a starter of its own, and the one at the branch becomes its
-     advanced starter: the train leaves the platform on this one, runs up
-     the road and waits at the branch for its route through the throat.
-     Null where the branch starter is already at the platform end (a goods
-     line, whose crossovers run in that far) — there one signal is enough. */
-  RY.platStarterPos = function (side, id) {
-    if (!LAY.cascade) return null;
+  /* How far in the station starter has to be at the least: a train
+     standing at it is on the road's own line, just past where its own
+     departures leave it and past the fouling point of every other route
+     that touches that line, so it stands on track that is its road's
+     alone. For most roads the throat's own edge is further in still, and
+     that is where the signal goes. */
+  function starterOwn(side, id) {
     var p = LAY.cascade, key = side + id;
-    if (p._plat && p._plat[key] !== undefined) return p._plat[key];
-    var inw = side === 'W' ? 1 : -1, y = RY.TRACKS[id].y, out = null;
-    var x0 = side === 'W' ? LAY.xThroatW + 30 : LAY.xThroatE - 30;
-    // far enough ahead of the branch starter to be a signal of its own
-    if ((RY.starterX(side, id) - x0) * inw < -60) {
-      for (var k = 0; k <= 30; k++) {
-        for (var s = 0; s < 2; s++) {
-          var dy = (s ? 34 : -34) * inw, xx = x0 - inw * k * 10;
-          if (RY.trackClear(xx, y + dy, POST_CLEAR)) { out = { x: xx, dy: dy }; k = 99; break; }
-        }
-      }
-    }
-    (p._plat = p._plat || {})[key] = out;
-    return out;
-  };
-  function starterBase(side, id) {
-    var p = LAY.cascade, key = side + id;
-    if (p._starter && p._starter[key] !== undefined) return p._starter[key];
-    var e = cascadeEnd(side), dep = cascadeRoute(side, 'out', id).steps;
+    if (p._own && p._own[key] !== undefined) return p._own[key];
+    var dep = cascadeRoute(side, 'out', id).steps;
     var u = dep[dep.length - 1].a + 30;        // just past where its own departures leave it
     RY.TRACKS.forEach(function (t) {
       if (t.id === id) return;
@@ -1325,10 +1290,135 @@
         });
       });
     });
-    var x = ladX(side, u);
-    (p._starter = p._starter || {})[key] = x;
-    return x;
+    (p._own = p._own || {})[key] = u;
+    return u;
   }
+
+  /* The y of every route through one end, on a grid of u, so the clearance
+     below is a lookup rather than a walk along a dozen curves. Past its
+     last point a route is away down its road, at that road's own y. */
+  function cascadeYs(side) {
+    var p = LAY.cascade;
+    if (p._ys && p._ys[side]) return p._ys[side];
+    var n = Math.ceil((p.T + 400) / YS_STEP) + 1, sg = side === 'W' ? 1 : -1, rows = [];
+    RY.TRACKS.forEach(function (t) {
+      ['in', 'out'].forEach(function (way) {
+        var pts = cascadeRoute(side, way, t.id).pts, ys = [], j = 1, i, x, u, v;
+        for (i = 0; i < n; i++) {
+          x = ladX(side, i * YS_STEP);
+          while (j < pts.length - 1 && (pts[j].x - x) * sg < 0) j++;
+          u = pts[j - 1]; v = pts[j];
+          ys.push((v.x - x) * sg < 0 || u.x === v.x ? v.y
+                                                   : u.y + (v.y - u.y) * (x - u.x) / (v.x - u.x));
+        }
+        rows.push({ id: t.id, way: way, ys: ys });
+      });
+    });
+    (p._ys = p._ys || {})[side] = rows;
+    return rows;
+  }
+
+  /* How far out the advanced starter goes: out along the departure route
+     while a train standing there stays a vehicle's width clear of every
+     route another road may be given at this end. That matters more than
+     it looks — a train drawn out to its advanced starter has no route
+     through the throat yet, and so holds nothing in it (game.js
+     'depRun'), which is only safe while nothing else can reach it.
+
+     For most roads that comes out a little short of where their
+     departures branch off, since a branch leaves tangent to the line it
+     comes off and runs a long way before it is clear of it. For the first
+     and last roads, whose own line is the outermost thing in the throat —
+     the lead itself, or the last crossover of a chain, with nothing
+     beyond it — it is far out along that, as far as the junction where
+     the next road joins. */
+  function starterAdv(side, id, uPlat) {
+    var rows = cascadeYs(side), mine = null, floor = CASC_LEAD + CASC_FOUL, out = uPlat, i, k, v, g;
+    for (i = 0; i < rows.length; i++) if (rows[i].id === id && rows[i].way === 'out') mine = rows[i].ys;
+    for (v = Math.floor(uPlat / YS_STEP); v * YS_STEP >= floor; v--) {
+      g = Infinity;
+      for (k = 0; k < rows.length; k++) {
+        if (rows[k].id === id) continue;
+        g = Math.min(g, Math.abs(mine[v] - rows[k].ys[v]));
+      }
+      if (g < CASC_WIDE) break;
+      out = v * YS_STEP;
+    }
+    return out;
+  }
+
+  /* So: the station starter on the road's own line, no further out than
+     the throat's own edge, and the advanced starter out along the
+     departure route. Where the two come out within SIG_APART of each
+     other — a road whose departures leave it right at the platform ramp,
+     with nowhere for a train to stand between the two — the road has just
+     the one signal, at the platform end. */
+  function cascadeSignals(side, id) {
+    var p = LAY.cascade, key = side + id;
+    if (p._sig && p._sig[key]) return p._sig[key];
+    var own = starterOwn(side, id), plat = Math.max(p.T + 30, own), adv = starterAdv(side, id, plat);
+    var out = plat - adv >= SIG_APART ? { adv: adv, plat: plat } : { adv: plat, plat: null };
+    (p._sig = p._sig || {})[key] = out;
+    return out;
+  }
+
+  /* Where a post actually stands: beside the line it governs, on the side
+     this end's starters take (the west ones stand on the north side of
+     their line, the east ones on the south) — or, where a crossover runs
+     there, on its other side, or failing both a little further in, which
+     only ever has a train stop a little sooner. */
+  function postAt(side, id, u, dy) {
+    var R = cascadeRoute(side, 'out', id).pts, k, s, xx, y, d;
+    for (k = 0; k <= 40; k++) {
+      xx = ladX(side, u + k * 10);
+      y = yOnRoute(R, xx);
+      if (y === null) y = RY.TRACKS[id].y;
+      for (s = 0; s < 2; s++) {
+        d = s ? -dy : dy;
+        if (RY.trackClear(xx, y + d, POST_CLEAR)) return { x: xx, y: y, dy: d };
+      }
+    }
+    xx = ladX(side, u); y = yOnRoute(R, xx);
+    return { x: xx, y: y === null ? RY.TRACKS[id].y : y, dy: dy };
+  }
+
+  /* The signal a departure waits at for the throat, and a through train
+     for the throat beyond: the advanced starter, out in the throat, where
+     a road has one — so it stands beside its own line out there, not
+     beside the road it came off. */
+  RY.starterPos = function (side, id) {
+    var dy = side === 'W' ? -34 : 34;
+    if (!LAY.cascade) return { x: side === 'W' ? LAY.xThroatW + 30 : LAY.xThroatE - 30, y: RY.TRACKS[id].y, dy: dy };
+    var p = LAY.cascade, key = side + id;
+    if (p._post && p._post[key]) return p._post[key];
+    var out = postAt(side, id, cascadeSignals(side, id).adv, dy);
+    (p._post = p._post || {})[key] = out;
+    return out;
+  };
+
+  RY.starterX = function (side, id) { return RY.starterPos(side, id).x; };
+
+  /* And the one at the platform end, which is what a departure actually
+     leaves on: the train runs up its own road to the advanced starter and
+     waits there for the throat, rather than in the platform (game.js
+     'awaitDepart'). Null where the road has only the one signal. */
+  RY.platStarterPos = function (side, id) {
+    if (!LAY.cascade) return null;
+    var p = LAY.cascade, key = side + id;
+    if (p._plat && p._plat[key] !== undefined) return p._plat[key];
+    var u = cascadeSignals(side, id).plat;
+    var out = u === null ? null : postAt(side, id, u, side === 'W' ? -34 : 34);
+    (p._plat = p._plat || {})[key] = out;
+    return out;
+  };
+
+  /* Where road id's own line begins at one end — the outermost of its
+     junctions. Nothing laid along the road itself, the wire over it
+     included (scene.js), reaches further out than this. */
+  RY.roadLineX = function (side, id) {
+    if (!LAY.cascade) return side === 'W' ? LAY.xThroatW : LAY.xThroatE;
+    return ladX(side, cascadeEnd(side).start[id]);
+  };
 
   /* Where a train coming in at `side` to road id has finished with the
      throat: its tail past the fouling point of its own last crossover, and
