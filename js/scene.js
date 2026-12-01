@@ -655,11 +655,11 @@
     // between it and the next road in
     var fr = (india() || retro()) && RY.frontage(), nb = T[T.indexOf(t) + (below ? -1 : 1)];
     if (fr && fr.concourse && !below && y < fr.deck + 12 && nb) y = (t.y + nb.y) / 2;
-    // the stretch it can have: between the throats — or, in a realistic
+    // the stretch it can have: between the throats — or, in a cascade
     // throat, whose crossovers can reach on in along a goods line, between
     // the last of any track it would lie over at either end
     var x0 = L.xThroatW + 40, x1 = L.xThroatE - 40;
-    if (L.ladder) {
+    if (L.cascade) {
       RY.buildTrackwork().forEach(function (P) {
         P.pts.forEach(function (q) {
           if (Math.abs(q.y - y) > 26) return;
@@ -678,7 +678,7 @@
       ctx.beginPath(); ctx.moveTo(x, y + 12); ctx.lineTo(x + 16, y - 12); ctx.stroke();
     }
     ctx.restore();
-    var cx = (x0 + x1) / 2, side = L.ladder ? Math.min(300, (x1 - x0) / 2 - 110) : 300;
+    var cx = (x0 + x1) / 2, side = L.cascade ? Math.min(300, (x1 - x0) / 2 - 110) : 300;
     signPlate(ctx, cx, y, t.name.toUpperCase() + ' \u00b7 NO PLATFORM \u00b7 MAX ' + t.maxCars, '#4a3410');
     for (i = -1; i <= 1; i += 2) {
       if (side > 230) signPlate(ctx, cx + i * side, y, india() ? 'GOODS & NON-STOP' : 'FREIGHT & NON-STOP', '#4a3410');
@@ -798,7 +798,7 @@
     var s, p, o, k;
     if (!P.masts) for (P.masts = [], s = 40; s < P.len; s += 170) P.masts.push(s);
     // a mast stands either side of the line, unless that spot is on other
-    // track (out in a realistic throat, crossovers run between the roads)
+    // track (out in a cascade throat, crossovers run between the roads)
     P.mastSides = P.masts.map(function (ms) {
       var q = RY.pathAt(P, ms);
       return [-1, 1].map(function (o) {
@@ -1237,10 +1237,10 @@
     // turnout blades where the ladders leave the mains — a terminus has
     // no west ladder to draw blades for at all (see buildTrackwork). A
     // realistic throat has its own list: one set per real turnout.
-    if (L.ladder) {
-      RY.ladderTurnouts().forEach(function (tp) { drawBladesAt(ctx, tp); });
+    if (L.ladder || L.cascade) {
+      (L.cascade ? RY.cascadeTurnouts : RY.ladderTurnouts)().forEach(function (tp) { drawBladesAt(ctx, tp); });
     }
-    for (i = 0; i < T.length && !L.ladder; i++) {
+    for (i = 0; i < T.length && !L.ladder && !L.cascade; i++) {
       var oA = RY.divOff(L.mainA, T[i].y), oB = RY.divOff(L.mainB, T[i].y);
       if (!L.terminus) {
         drawBlades(ctx, L.xWestHome + oA, L.mainA, T[i].y,  1);
@@ -1261,11 +1261,11 @@
     for (i = 0; i < T.length && wired; i++) {
       // from 30 outside one starter to 30 outside the other, so a mast
       // stands at each to carry it (see roadMasts) — the throat's edges,
-      // or in a realistic throat, out by each road's own branch
+      // or in a cascade throat, out by each road's own branch
       var oleWest = L.terminus ? RY.platSpan(T[i]).x0 : RY.starterX('W', i) - 30;
       var oleEast = L.terminus ? L.xThroatE : RY.starterX('E', i) + 30;
       var road = RY.makePath([{ x: oleWest, y: T[i].y }, { x: oleEast, y: T[i].y }]);
-      // a realistic throat road's platform starters stand along it too, so they get
+      // a cascade road's platform starters stand along it too, so they get
       // a mast of their own rather than one landing in front of them
       var fixed = L.terminus ? null : ['W', 'E'].map(function (sd) {
         var q = RY.platStarterPos && RY.platStarterPos(sd, i);

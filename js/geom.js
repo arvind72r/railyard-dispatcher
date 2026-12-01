@@ -21,7 +21,7 @@
   var LAY = RY.LAY = {
     xWestEnd: 0, xWestHome: 0, xThroatW: 0, xThroatE: 0,
     xEastHome: 0, xEastEnd: 0, mainA: 0, mainB: 0, stopX: 0, maxDiv: 136,
-    terminus: false, ladder: null
+    terminus: false, ladder: null, cascade: null
   };
   RY.TRACKS = [];
   RY.ISLANDS = [];
@@ -124,8 +124,8 @@
        same turnout or piece of line, not merely when their curves cross. */
     {
       id: 'northgate-real', name: 'Northgate Junction (Realistic)', difficulty: 'Advanced',
-      throat: 'ladder',
-      worldW: 3200,
+      throat: 'cascade',
+      worldW: 3600,
       lateness: 1.5,      // longer runs and throat blocks, as at the other two (game.js lateF)
       blurb: 'The same seven roads, through a throat laid like a real one: each main running out to the far road, the rest branching off it.',
       tracks: NORTHGATE_ROADS,
@@ -400,7 +400,7 @@
   ];
 
   /* Kaveripuram (Realistic): the same station, roads and trains, through
-     the realistic throat (see planLadder) — every road stepped onto the
+     the cascade throat (see planCascade) — every road stepped onto the
      next by crossovers instead of curved straight off the mains. Its
      throats need the length, so it's laid in a world half as wide again
      as the others and the map shows it smaller. Listed right after
@@ -413,15 +413,15 @@
     real.id = 'kaveripuram-real';
     real.name = 'Kaveripuram Junction (Realistic)';
     real.blurb = 'The same junction through a throat laid like a real one: every road stepped onto the next by crossovers.';
-    real.throat = 'ladder';
-    real.worldW = 3200;
+    real.throat = 'cascade';
+    real.worldW = 3600;
     real.lateness = 1.5;                // longer runs and throat blocks: half as much again on lateness (game.js lateF)
     RY.STATIONS.splice(kv + 1, 0, real);
   })();
 
   /* Pazhayapuram (Realistic): the steam-era station through the same
-     realistic throat. Its five roads fall two, one, two about the mains,
-     which is what planLadder wants, and its roads sit further apart than
+     cascade throat. Its five roads fall two, one, two about the mains,
+     which is what planCascade wants, and its roads sit further apart than
      Kaveripuram's, so each crossover has further to travel and wants the
      room. Semaphores all through, as at the plain one. */
   (function () {
@@ -432,13 +432,13 @@
     real.id = 'pazhayapuram-real';
     real.name = 'Pazhayapuram Junction (Realistic)';
     real.blurb = 'The age of steam, through a throat laid like a real one: every road stepped onto the next by crossovers.';
-    real.throat = 'ladder';
+    real.throat = 'cascade';
     // its roads sit square about the mains here, so the middle road is
     // midway between them and each main's bend onto the road beside it is
     // the same, gentle, curve — the plain station's band leaves the middle
-    // road almost alongside one main, which a realistic throat has no use for
+    // road almost alongside one main, which a cascade throat has no use for
     real.band = [295, 815];
-    real.worldW = 3200;
+    real.worldW = 3600;
     real.lateness = 1.5;                // longer runs and throat blocks: half as much again on lateness (game.js lateF)
     RY.STATIONS.splice(pz + 1, 0, real);
   })();
@@ -457,6 +457,37 @@
      signal box scene.js draws near the west edge. */
   var TERM_THROAT_X = 1120, TERM_HOME_GAP = 170, TERM_YARD_GAP = 96;
 
+  /* ---- the realistic throat --------------------------------------------
+     Worked out once per station in "u", the distance inward from the home
+     signal, so the same plan serves both ends (see ladX). In order, going in:
+
+       - a scissors crossover between the mains, so a train on either main
+         can reach either side of the station;
+       - the road lying between the mains, if there is one, split off both
+         mains at once and joined in a Y;
+       - then each main becomes a lead: one long curve sweeping out to the
+         outermost road on its side, with every road in between peeling off
+         it at a turnout of its own, nearest road first.
+
+     So a line only ever splits one way at a time, which is the whole point,
+     and the curves stay as long and gentle as the old fan's. (An earlier cut
+     stepped road to road instead; every step came out shorter than a coach,
+     and trains visibly jerked across the throat.) Roads above main A are
+     main A's to serve, roads below main B main B's. */
+  var LAD_LEAD = 12,      // home signal to the scissors
+      LAD_GAP = 8,        // scissors to where each main becomes its lead
+      LAD_MARGIN = 50,    // end of the throat to the longest platform's ramp
+      LAD_MIN_HOME = 110, // keep the home signal, and whoever waits at it, on stage
+      LAD_GENTLE = 18.5,  // the most room a curve gets: no gentler than the old fan needed
+      LAD_BRANCH = 0.6,   // a road's curve off the lead, as a share of the lead's length
+      LAD_ALPHA = 2.25;   // how much a branch keeps the lead's heading as it leaves:
+                          // above 1.5 it bends away at once, below 3 it never overshoots
+  /* Every curve in the throat is laid to one sharpness: a curve moving dy
+     across over k*sqrt(dy) keeps dy/len^2 — its curvature — the same
+     whatever its offset. k is the most the room allows (see planLadder),
+     so the scissors, the leads and the middle road all bend alike and
+     none is left short and sharp. */
+  function ladCurve(k, dy) { return k * Math.sqrt(Math.abs(dy)); }
   function dsmooth(t) { return 30 * t * t * (1 - t) * (1 - t); }      // d/dt of smooth()
   function invSmooth(v) {
     var lo = 0, hi = 1, m, k;
@@ -464,52 +495,146 @@
     return (lo + hi) / 2;
   }
 
-  /* ---- the realistic throat --------------------------------------------
-     What the three (Realistic) stations have at each end, and what a real
-     double-track station has: a scissors crossover between the mains, and
-     then one ladder out to each side of them.
+  /* Where along a lead (W across, L long) a road w out from the main turns
+     off, and how long its curve is. Leaving where the lead is still nearly
+     level makes a long lazy curve; leaving where it's steep, a short sharp
+     one — so search for the spot giving the wanted length, but never before
+     the lead has cleared the previous road (tMin), or the two would cross. */
+  function ladBranch(W, L, tMin, w) {
+    var want = LAD_BRANCH * L, lo = tMin + 1e-4, hi = invSmooth(w / W) - 1e-4, m, k;
+    function at(t) {
+      var wt = W * smooth(t), sl = W * dsmooth(t) / L;
+      return { t: t, wt: wt, s: sl, len: LAD_ALPHA * (w - wt) / sl };
+    }
+    if (at(lo).len <= want) return at(lo);
+    for (k = 0; k < 40; k++) { m = (lo + hi) / 2; if (at(m).len > want) lo = m; else hi = m; }
+    return at((lo + hi) / 2);
+  }
 
-     At each end one main runs in and one runs out (at the west, B in and A
-     out; at the east, A in and B out). Going in from the home signal:
+  function planLadder(tracks, mainA, mainB, room) {
+    var upper = [], lower = [], middle = [], i, t, u, id;
+    for (i = 0; i < tracks.length; i++) {
+      t = tracks[i];
+      if (t.y < mainA - 1) upper.push(t);
+      else if (t.y > mainB + 1) lower.push(t);
+      else middle.push(t);
+    }
+    // Each main needs a side of its own to fan out into, and there's room
+    // between the mains for one road, not a fan of them.
+    if (!upper.length || !lower.length || middle.length > 1) return null;
+    upper.sort(function (a, b) { return b.y - a.y; });   // nearest main A first
+    lower.sort(function (a, b) { return a.y - b.y; });   // nearest main B first
 
-       - the scissors, two crossovers laid one across the other between the
-         mains (SI, SO), so a train on either main can be put on to either.
-         They change places once, midway, and that diamond is the only
-         crossing anywhere in the throat;
-       - then each main becomes a ladder (LA, LB) sweeping out to the
-         outermost road on its own side and carrying on as that road, with
-         every nearer road branching off it at a turnout of its own, in the
-         order the ladder passes them;
-       - the road between the mains, if there is one, has a leg off each
-         main where that main becomes its ladder (MA, MB), the two meeting
-         on it as a wye.
+    var p = { groupOf: {}, landing: {}, fans: {}, mid: null };
+    var dyMains = mainB - mainA;
+    var wMax = Math.max(mainA - upper[upper.length - 1].y, lower[lower.length - 1].y - mainB);
+    // The scissors and the longest lead are the only curves laid end to end;
+    // everything else runs alongside one of them. Share out what's left.
+    var k = Math.min(LAD_GENTLE,
+                     (room - LAD_LEAD - LAD_GAP) / (Math.sqrt(dyMains) + Math.sqrt(wMax)));
+    p.k = k;
+    p.s0 = LAD_LEAD;
+    p.s1 = p.s0 + ladCurve(k, dyMains);
+    u = p.s1 + LAD_GAP;
+    p.fanStart = u;
+    [['A', upper, mainA], ['B', lower, mainB]].forEach(function (g) {
+      var key = g[0], roads = g[1], yM = g[2], outer = roads[roads.length - 1];
+      var sg = outer.y > yM ? 1 : -1, W = Math.abs(outer.y - yM), L = ladCurve(k, W);
+      var fan = { outer: outer.id, u0: u, u1: u + L, y0: yM, y1: outer.y, sg: sg, branches: [] };
+      var tMin = 0, j, r, w, br;
+      for (j = 0; j < roads.length - 1; j++) {
+        r = roads[j]; w = Math.abs(r.y - yM);
+        br = ladBranch(W, L, tMin, w);
+        // m0t is the branch's starting slope in per-curve units, so it stays
+        // tangent to the lead however the plan is stretched below.
+        fan.branches.push({ road: r.id, t: br.t, u0: u + br.t * L, u1: u + br.t * L + br.len,
+                            y0: yM + sg * br.wt, y1: r.y, m0t: sg * br.s * br.len });
+        p.groupOf[r.id] = key;
+        p.landing[r.id] = u + br.t * L + br.len;
+        tMin = invSmooth(w / W);          // the lead passes this road here
+      }
+      p.groupOf[outer.id] = key;
+      p.landing[outer.id] = fan.u1;
+      p.fans[key] = fan;
+    });
+    // The road between the mains leaves each main right where that main
+    // becomes its lead — a wye, one turnout, the two legs going opposite ways
+    // — and runs alongside the fans rather than ahead of them, so it costs
+    // the throat no length and can be as long and gentle as the leads.
+    if (middle.length) {
+      t = middle[0];
+      p.mid = { road: t.id, y: t.y, u0: u,
+                u1: u + Math.min(p.fans.A.u1 - u, p.fans.B.u1 - u) };
+      p.groupOf[t.id] = 'M';
+      p.landing[t.id] = p.mid.u1;
+    }
+    p.T = 0;
+    for (id in p.landing) p.T = Math.max(p.T, p.landing[id]);
 
-     A road on the far side of the mains is reached by taking the scissors
-     and then that side's ladder — the same ladder its departures leave by.
-     So the two streams share a ladder apiece, as they do on the ground, and
-     cannot both be had at once. That is the whole character of the throat,
-     and the reason it is harder work than the fan it replaces.
+    // Too long for the canvas: tighten every length together, which steepens
+    // the curves but keeps every turnout in exactly the planned order.
+    if (p.T > room) {
+      var f = room / p.T;
+      p.s0 *= f; p.s1 *= f; p.fanStart *= f; p.T = room;
+      if (p.mid) { p.mid.u0 *= f; p.mid.u1 *= f; }
+      ['A', 'B'].forEach(function (k) {
+        var fan = p.fans[k];
+        fan.u0 *= f; fan.u1 *= f;
+        fan.branches.forEach(function (br) { br.u0 *= f; br.u1 *= f; });
+      });
+      for (id in p.landing) p.landing[id] *= f;
+    }
+    return p;
+  }
 
-     The scissors and the longer ladder are the only two things laid end to
-     end; everything else runs alongside one of them. They share the throat
-     in proportion to how far each has to travel, so crossing, ladders and
-     wye all come out at the one sharpness and none is left short and steep.
-     A ladder must have joined each road before that road's platform begins;
-     a road with no platform (a goods line) lets its ladder run on in toward
-     the station. Positions run in u, inward from the home signal, mirrored
-     at the two ends (see ladX). */
-  var LAD_LEAD = 26,      // home signal to where each main divides
-      LAD_MARGIN = 16,    // end of the throat to the longest platform's ramp
-      LAD_MIN_HOME = 160, // keep the home signal, and whoever waits at it, on stage: a train
+  /* Every road, whatever the station, connects to its throat/mains through
+     a ladder of the same kind — only the road count and the longest
+     platform change how far apart things need to be. */
+  /* ---- the cascade throat ----------------------------------------------
+     Kaveripuram (Realistic)'s, laid out as a dispatcher sketched it. At
+     each end one main runs in and one runs out (at the west, B in and A
+     out; at the east, A in and B out). Each divides right by the home
+     signal: one leg bends onto the road beside it and carries on as that
+     road, the other runs to the middle road (4), between the mains. Every
+     other road is reached by stepping road to road, through crossovers
+     between neighbours, the way a train actually threads a busy throat:
+
+       - departures cascade toward the out main: road 1 runs onto road 2,
+         road 2 onto road 3, and road 3's line becomes the main; those
+         from beyond the mains step onto road 4 and out off it;
+       - arrivals come off the in main onto the road beside it and step
+         outward road by road; those for beyond the mains go in across
+         road 4 and then outward, one crossover at a time.
+
+     Where an arrival's crossover and a departure's share the gap between
+     two roads, the departure's lies nearer the signal. That keeps an
+     arrival into a road clear of the track a departure from any road
+     beyond it uses: as many moves at once as any layout allows (see
+     buildCascadeCrossTable).
+
+     The longest runs of steps set how steep the crossovers must be: off
+     the far side of the mains, through road 4, and on to the outermost
+     road. Each is laid end to end, every crossover as long as it can be:
+     each must have joined its road before that road's platform begins,
+     and a road with no platform (a goods line) lets its last crossover
+     run on in toward the station, so long as a through freight held at
+     its far starter still fits clear of the throat it came in by. Every
+     other crossover is stretched to fill the gap it has to itself.
+     Positions run in u, inward from the home signal, mirrored at the two
+     ends like the ladder's. */
+  var CASC_LEAD = 26,      // home signal to where each main divides
+      CASC_MARGIN = 16,    // end of the throat to the longest platform's ramp
+      CASC_MIN_HOME = 160, // keep the home signal, and whoever waits at it, on stage: a train
                            // held there stands SIGNAL_SIGHT (80) short of it, and wants as
                            // much again in front of that to be seen waiting at all
-      LAD_MIN_STEP = 80,  // shorter than this and a coach would be on two crossovers at once
-      LAD_FOUL = 80,      // a crossover's legs are a vehicle's width apart this far from its points
-      LAD_PAST = 80,      // a road's line begins this far past where its lead crossed it
-      LAD_TURN = 40,      // the first road off a lead turns off this far along it, clear of the main
-      LAD_WIDE = 40,      // a vehicle's width, and a little daylight
-      LAD_GAP = 16;       // the scissors to where each main becomes its ladder
-  function planLadder(tracks, mainA, mainB, room) {
+      CASC_MIN_STEP = 80,  // shorter than this and a coach would be on two crossovers at once
+      CASC_FIT = 700,      // the longest through train, held at a starter, must stand clear of the throats
+      CASC_FOUL = 80,      // a crossover's legs are a vehicle's width apart this far from its points
+      CASC_PAST = 80,      // a road's line begins this far past where its lead crossed it
+      CASC_TURN = 40,      // the first road off a lead turns off this far along it, clear of the main
+      CASC_WIDE = 40,      // a vehicle's width, and a little daylight
+      CASC_STRAIGHT = 0.3; // the share of the throat each main holds straight before it crosses
+  function planCascade(tracks, mainA, mainB, room) {
     var upper = [], lower = [], middle = [];
     tracks.forEach(function (t) {
       if (t.y < mainA - 1) upper.push(t); else if (t.y > mainB + 1) lower.push(t); else middle.push(t);
@@ -517,18 +642,9 @@
     if (!upper.length || !lower.length || middle.length !== 1) return null;
     upper.sort(function (a, b) { return b.y - a.y; });   // nearest main A first
     lower.sort(function (a, b) { return a.y - b.y; });   // nearest main B first
-    /* The scissors and the longer of the two ladders are the only things in
-       the throat laid end to end; everything else runs alongside one of
-       them. They share the length between them in proportion to how far
-       each has to travel, so the crossing and the ladders come out at one
-       sharpness and none is left short and steep. */
-    var dyM = mainB - mainA;
-    var wMax = Math.max(mainA - upper[upper.length - 1].y, lower[lower.length - 1].y - mainB);
-    var run = room - LAD_LEAD - LAD_GAP;
-    var scis = Math.max(LAD_MIN_STEP, run * dyM / (dyM + wMax));
-    var us = LAD_LEAD + scis + LAD_GAP;                // where each main becomes its ladder
-    if ((room - us) / Math.max(upper.length, lower.length) < LAD_MIN_STEP) return null;
-    return { upper: upper, lower: lower, mid: middle[0], scis: scis, us: us, T: room };
+    var us = CASC_LEAD;                                  // where each main's cross-side sweep starts
+    if ((room - us) / Math.max(upper.length, lower.length) < CASC_MIN_STEP) return null;
+    return { upper: upper, lower: lower, mid: middle[0], us: us, T: room };
   }
 
   function layoutStation(def) {
@@ -567,7 +683,7 @@
         xThroatW: xThroatE, xThroatE: xThroatE,
         xEastHome: xEastHome, xEastEnd: xEastHome + 900,
         mainA: CENTER_Y - 50, mainB: CENTER_Y + 50,
-        stopX: stopX, maxDiv: 136, terminus: true, ladder: null
+        stopX: stopX, maxDiv: 136, terminus: true, ladder: null, cascade: null
       };
       lay.yardNear = xEastHome + 40;    // where a shunt move first leaves the main
       lay.yardFar = RY.W - 60;          // how far into the yard a stabled train sits
@@ -580,13 +696,19 @@
     } else {
       // A realistic throat is laid longer and stops closer to the platforms,
       // so its length comes out of the plan rather than a fixed gap.
-      var margin = 90, homeGap = 340;
-      var plan = null;
+      var plan = null, margin = 90, homeGap = 340;
       if (def.throat === 'ladder') {
         plan = planLadder(tracks, CENTER_Y - 50, CENTER_Y + 50,
-                           stopX - half - LAD_MARGIN - LAD_MIN_HOME);
+                          stopX - half - LAD_MARGIN - LAD_MIN_HOME);
         if (plan) { margin = LAD_MARGIN; homeGap = plan.T; }
         else if (root.console) root.console.warn(def.id + ": road list doesn't suit a realistic throat; using the classic fan");
+      }
+      var casc = null;
+      if (def.throat === 'cascade') {
+        casc = planCascade(tracks, CENTER_Y - 50, CENTER_Y + 50,
+                           stopX - half - CASC_MARGIN - CASC_MIN_HOME);
+        if (casc) { margin = CASC_MARGIN; homeGap = casc.T; }
+        else if (root.console) root.console.warn(def.id + ": road list doesn't suit a cascade throat; using the classic fan");
       }
       var xThroatW = stopX - half - margin, xThroatE = stopX + half + margin;
       var xWestHome = xThroatW - homeGap, xEastHome = xThroatE + homeGap;
@@ -595,7 +717,7 @@
         xThroatW: xThroatW, xThroatE: xThroatE,
         xEastHome: xEastHome, xEastEnd: xEastHome + 900,
         mainA: CENTER_Y - 50, mainB: CENTER_Y + 50,
-        stopX: stopX, maxDiv: plan ? LAD_LEAD : 136, terminus: false, ladder: plan
+        stopX: stopX, maxDiv: casc ? CASC_LEAD : 136, terminus: false, ladder: plan, cascade: casc
       };
     }
 
@@ -720,6 +842,8 @@
      main A, at either end, so a route is just "from this main to that road".
      A road on the other main's side is reached over the scissors. */
   function ladX(side, u) { return side === 'W' ? LAY.xWestHome + u : LAY.xEastHome - u; }
+  function ladMainY(key) { return key === 'A' ? LAY.mainA : LAY.mainB; }
+  function ladOther(key) { return key === 'A' ? 'B' : 'A'; }
 
   /* The lead, from where its main becomes it out to parameter t1. */
   function ladLeadPts(side, fan, t1) {
@@ -730,8 +854,73 @@
     }
     return pts;
   }
+  /* A road's curve off the lead: leaves tangent to it, lands level on the
+     road (a cubic Hermite with that start slope and none at the end). */
+  function ladBranchPts(side, br) {
+    var n = 64, dy = br.y1 - br.y0, pts = [], i, t;
+    for (i = 0; i <= n; i++) {
+      t = i / n;
+      pts.push({ x: ladX(side, br.u0 + t * (br.u1 - br.u0)),
+                 y: br.y0 + dy * (3 * t * t - 2 * t * t * t) + br.m0t * (t - 2 * t * t + t * t * t) });
+    }
+    return pts;
+  }
 
+  /* Points from the home signal inward to where road `id` runs straight. */
+  function ladderRoute(side, from, id) {
+    var p = LAY.ladder, g = p.groupOf[id], on = from, pts, k, fan, br;
+    pts = [{ x: ladX(side, 0), y: ladMainY(from) }];
+    if (g !== from && g !== 'M') {
+      on = ladOther(from);
+      cat(pts, RY.sCurve(ladX(side, p.s0), ladMainY(from),
+                         ladX(side, p.s1), ladMainY(on), CURVE_N), false);
+    }
+    if (g === 'M') {
+      pts.push({ x: ladX(side, p.mid.u0), y: ladMainY(on) });
+      cat(pts, RY.sCurve(ladX(side, p.mid.u0), ladMainY(on),
+                         ladX(side, p.mid.u1), p.mid.y, CURVE_N), true);
+      return pts;
+    }
+    fan = p.fans[on];
+    pts.push({ x: ladX(side, fan.u0), y: fan.y0 });
+    if (id === fan.outer) { cat(pts, ladLeadPts(side, fan, 1), true); return pts; }
+    for (k = 0; k < fan.branches.length; k++) {
+      br = fan.branches[k];
+      if (br.road !== id) continue;
+      cat(pts, ladLeadPts(side, fan, br.t), true);
+      cat(pts, ladBranchPts(side, br), true);
+      break;
+    }
+    return pts;
+  }
 
+  /* The track a route occupies at one end: every turnout it passes through
+     (either leg) and every piece of plain line between them, plus the
+     scissors' diamond, which both of its diagonals cross. That's what a real
+     interlocking locks, so it's what decides whether two moves can run at
+     once. The plan is the same at both ends, so the answer is too. */
+  function ladderRes(from, id) {
+    var p = LAY.ladder, g = p.groupOf[id], on = from, res = {}, k, fan;
+    function add(r) { res[r] = true; }
+    add(from + ':approach'); add(from + '@s0');
+    if (g !== from && g !== 'M') {
+      on = ladOther(from);
+      add('X' + from + on); add('diamond'); add(on + '@s1');
+    } else {
+      add(from + ':scissors'); add(from + '@s1');
+    }
+    add(on + ':after');
+    if (p.mid) add(on + '@mid');
+    if (g === 'M') { add('M' + on); add('Y'); return res; }
+    fan = p.fans[on];
+    for (k = 0; k < fan.branches.length; k++) {
+      add(on + ':lead' + k);                     // lead up to the k-th turnout
+      add(on + '@b' + k);                        // the turnout itself
+      if (fan.branches[k].road === id) { add(on + '>b' + k); return res; }
+    }
+    add(on + ':lead' + k);                       // the last stretch, to the outermost road
+    return res;
+  }
 
   /* Where to draw point blades. Each: position, the heading of the line it
      sits on (pointing the way the diverging leg goes), and which side of
@@ -742,14 +931,21 @@
     var cr = dx * (q.y - at.y) - dy * (q.x - at.x);
     return { x: at.x, y: at.y, a: Math.atan2(dy, dx), side: cr > 0 ? 1 : -1 };
   }
-  /* The points of one piece of a throat: a ladder's own lead (the spine it
-     is built on, which runs out to the outermost road and carries on as
-     that road, so the corner of the map is filled rather than left empty),
-     a road's branch off that lead, or a plain curve — the scissors' two
-     legs and the middle road's two. */
-  function ladPts(side, q, t1) {
+  /* One end of a cascade throat, in u. Each main divides right by the
+     home signal: one leg runs out as a lead to the outermost road on its
+     own side, every nearer road branching off that lead, and the other
+     leg runs to the middle road, where a second lead reaches the
+     outermost road on the far side. So the outermost road is a straight
+     run off its main, and the throat fills the corner rather than
+     leaving it empty.
+
+     Four leads at each end, and they never meet: arrivals come off the
+     in main (AI) for its own side and across the middle road (AO) for
+     the far one; departures go to the out main the same way (DO, DI).
+     Each road therefore carries two junctions, one for each stream. */
+  function cascPts(side, q, t1) {
     if (q.kind === 'lead') return ladLeadPts(side, q.fan, t1 === undefined ? 1 : t1);
-    if (q.kind === 'branch') return ladBranchPts(side, q.br);
+    if (q.kind === 'branch') return cascBranchPts(side, q.br);
     return RY.sCurve(ladX(side, q.u0), q.y0, ladX(side, q.u1), q.y1, CURVE_N);
   }
   /* A lead from (u0, y0) out to the last of `roads`, with every earlier
@@ -765,22 +961,25 @@
      clearance past the crossing — long and lazy, like the lead itself. */
   function leadOff(W, L, u0, u) { return W * smooth(Math.max(0, Math.min(1, (u - u0) / L))); }
   function leadSlope(W, L, u0, u) { return W * dsmooth(Math.max(0, Math.min(1, (u - u0) / L))) / L; }
-  function ladBranchAt(W, L, tMin, w, u0, cap) {
+  function cascBranchAt(W, L, tMin, w, u0, cap, floor) {
     var uc = u0 + invSmooth(w / W) * L;
-    var uLand = Math.min(uc + LAD_PAST, cap);
+    // `floor` holds a junction back past a crossing made by some OTHER
+    // sweep: where two of them cross the same road, its line can only
+    // begin past the later of the two
+    var uLand = Math.min(Math.max(uc + CASC_PAST, floor || 0), cap);
     if (uLand <= uc + 4) uLand = uc + 4;
     var D = Math.max(0.5, leadOff(W, L, u0, uLand) - w);
     var sl = Math.max(1e-6, leadSlope(W, L, u0, uLand));
     // h(f) = a f^2 + b f^3 rises from nothing to 1 and meets the road level;
     // it only stays on the near side while its end slope H1 is at most 3
-    var earliest = u0 + Math.max(tMin, LAD_TURN / L) * L;
+    var earliest = u0 + Math.max(tMin, CASC_TURN / L) * L;
     var len = Math.max(40, Math.min(3 * D / sl, uLand - earliest));
     var uLeave = uLand - len;
     return { t: (uLeave - u0) / L, wt: leadOff(W, L, u0, uLeave), D: D, H1: sl * len / D,
              u0: uLeave, u1: uLand, len: len };
   }
   /* The points of such a curve. */
-  function ladBranchPts(side, br) {
+  function cascBranchPts(side, br) {
     var f = br.fan, L = f.u1 - f.u0, W = Math.abs(f.y1 - f.y0), sg = f.sg;
     var a = 3 - br.H1, b = br.H1 - 2, n = 64, pts = [], i, t, u, h;
     for (i = 0; i <= n; i++) {
@@ -791,15 +990,15 @@
     }
     return pts;
   }
-  function ladFan(key, u0, y0, roads, room, lim) {
+  function cascFan(key, u0, y0, roads, room, lim, maxL, floor) {
     var n = roads.length, outer = roads[n - 1];
     var W = Math.abs(outer.y - y0), sg = outer.y > y0 ? 1 : -1;
-    var L = Math.max(LAD_MIN_STEP, Math.min(room - u0, lim(outer) - u0)), fan, k, pass;   // room caps a goods line's ladder
+    var L = Math.max(CASC_MIN_STEP, Math.min(room - u0, lim(outer) - u0, maxL === undefined ? Infinity : maxL)), fan, k, pass;   // room caps a goods line's lead
     for (pass = 0; pass < 6; pass++) {
       fan = { key: key, u0: u0, u1: u0 + L, y0: y0, y1: outer.y, sg: sg, branches: [] };
       var tMin = 0, worst = 1;
       for (k = 0; k < n - 1; k++) {
-        var w = Math.abs(roads[k].y - y0), br = ladBranchAt(W, L, tMin, w, u0, lim(roads[k]));
+        var w = Math.abs(roads[k].y - y0), br = cascBranchAt(W, L, tMin, w, u0, lim(roads[k]), floor);
         var b = { road: roads[k].id, t: br.t, u0: br.u0, u1: br.u1, D: br.D, H1: br.H1,
                   fan: fan, y0: y0 + sg * br.wt, y1: roads[k].y };
         fan.branches.push(b);
@@ -808,12 +1007,34 @@
         tMin = invSmooth(w / W);
       }
       if (worst >= 0.999) break;
-      L = Math.max(LAD_MIN_STEP, L * worst);
+      L = Math.max(CASC_MIN_STEP, L * worst);
     }
     return fan;
   }
-  function ladderEnd(side) {
-    var p = LAY.ladder, key = side;
+  function fanY(fan, u) {
+    return fan.y0 + fan.sg * leadOff(Math.abs(fan.y1 - fan.y0), fan.u1 - fan.u0, fan.u0, u);
+  }
+  /* Where the two cross-side sweeps cross each other. One climbs from the
+     in main to the far side of the station, the other falls from the out
+     main to the near one, so they change places exactly once, between the
+     mains — the throat's one crossing. They need not leave their mains at
+     the same point (see sweepStart), so the swap is looked for across the
+     whole throat, with each sweep held at its main before it begins and on
+     its road after it lands. */
+  function sweepCross(a, b, T) {
+    var lo = 0, hi = T, i, m, s0 = fanY(a, 0) - fanY(b, 0), step = T / 200;
+    for (i = 0; i <= 200; i++) {
+      m = i * step;
+      if ((fanY(a, m) - fanY(b, m)) * s0 < 0) { hi = m; lo = m - step; break; }
+    }
+    for (i = 0; i < 40; i++) {
+      m = (lo + hi) / 2;
+      if ((fanY(a, m) - fanY(b, m)) * s0 > 0) lo = m; else hi = m;
+    }
+    return (lo + hi) / 2;
+  }
+  function cascadeEnd(side) {
+    var p = LAY.cascade, key = side;
     if (p._ends && p._ends[key]) return p._ends[key];
     var inA = side === 'E';
     var inG = inA ? p.upper : p.lower, outG = inA ? p.lower : p.upper, mid = p.mid;
@@ -822,55 +1043,118 @@
     function lim(r) {
       if (!r.platform) return Infinity;
       var sp = RY.platSpan(r);
-      return (side === 'W' ? sp.x0 - LAD_MARGIN - LAY.xWestHome : LAY.xEastHome - sp.x1 - LAD_MARGIN);
+      return (side === 'W' ? sp.x0 - CASC_MARGIN - LAY.xWestHome : LAY.xEastHome - sp.x1 - CASC_MARGIN);
     }
-    function addFan(id, u0, y0, roads) {
-      var fan = ladFan(id, u0, y0, roads, T, lim);
+    function addFan(id, u0, y0, roads, maxL, floor) {
+      var fan = cascFan(id, u0, y0, roads, T, lim, maxL, floor);
       pc[id] = { id: id, kind: 'lead', fan: fan, u0: fan.u0, u1: fan.u1, y0: fan.y0, y1: fan.y1 };
       fan.branches.forEach(function (b, t) {
         pc[id + 'b' + t] = { id: id + 'b' + t, kind: 'branch', br: b, fk: id, u0: b.u0, u1: b.u1, y0: b.y0, y1: b.y1 };
       });
       return fan;
     }
+    // Each main runs out as a lead to the outermost road on its own side,
+    // every nearer road branching off it: the outermost is a straight run
+    // in off the main, and the throat reaches the corner instead of
+    // leaving it empty.
+    addFan('AI', CASC_LEAD, yIn, inG);                      // arrivals, in main's own side
+    addFan('DO', CASC_LEAD, yOut, outG);                    // departures, out main's own side
+    // Crossing to the far side is a different matter: a lead out of the
+    // middle road would have to cross roads this end's own lead has
+    // already begun. Those two streams step road to road instead, their
+    // crossovers laid end to end.
+    //
+    // Their first step, though, is the other leg of the main itself, and
+    // it does not turn on to the middle road and off it again: it carries
+    // straight on as one sweep to the first road of the far side, with
+    // the middle road trailing off it like any other road off a lead. The
+    // price is that the two sweeps cross each other once, between the
+    // mains, where before each came to rest on the middle road. It costs
+    // nothing: they shared the middle road's line before, so no pair of
+    // moves that could run together then is refused now (cascadeClash).
+    var span = LAY.xEastHome - LAY.xWestHome, nIn = inG.length, nOut = outG.length;
+    /* How long each step of one cross-side stream is: in proportion to how
+       far it has to travel, so that no one of them comes out sharper than
+       the rest, and short enough that each road has been joined before its
+       platform begins. A goods line at the end has no platform, so what
+       stops it there is a through freight held at its far starter still
+       standing clear of the throat it came in by. */
+    function crossSide(roads, y0, us) {
+      var n = roads.length, d = [Math.abs(roads[0].y - y0)], j, cum = 0, D = 0, Lt = Infinity;
+      for (j = 1; j < n; j++) d.push(Math.abs(roads[j].y - roads[j - 1].y));
+      for (j = 0; j < n; j++) D += d[j];
+      for (j = 0; j < n; j++) {
+        cum += d[j];
+        if (lim(roads[j]) !== Infinity) Lt = Math.min(Lt, (lim(roads[j]) - us) * D / cum);
+      }
+      if (!roads[n - 1].platform)
+        Lt = Math.min(Lt, Math.max(CASC_MIN_STEP * n,
+                                   (span - 2 * us - 30 - CASC_FOUL - CASC_FIT) / (2 - d[n - 1] / D)));
+      return d.map(function (x) { return Math.max(CASC_MIN_STEP, Lt * x / D); });
+    }
+    /* A sweep and the lead it runs towards start a main's width apart and
+       end a road's width apart, but in between the sweep crosses the whole
+       of the middle band in one go while the lead, bound for the far corner,
+       has barely begun to fall: the two pinch together partway across. Left
+       alone they come within half a vehicle's width of each other, which is
+       no gap at all — two moves that share no rail still cannot be signalled
+       together (cascadeTooClose), and the throat loses a third of its
+       parallel moves for want of room that isn't really missing.
+
+       So a sweep need not leave its main where the lead does. It carries
+       straight on — the main's own line, with the lead curving away from it —
+       and only begins to cross once the lead has fallen far enough that it
+       can do so a vehicle's width clear all the way. That is paid for in
+       length: the later it starts, the less of the throat is left for its
+       crossovers, so it is held back as little as will do. */
+    function sweepGap(y0, yEnd, us, l0, F) {
+      var W = Math.abs(yEnd - y0), sg = yEnd > y0 ? 1 : -1, min = Infinity, u, ys;
+      for (u = 0; u <= T; u += 2) {
+        ys = y0 + sg * W * smooth(Math.max(0, Math.min(1, (u - us) / l0)));
+        min = Math.min(min, Math.abs(fanY(F, u) - ys));
+      }
+      return min;
+    }
+    function sweepStart(roads, y0, F) {
+      var lo = CASC_LEAD, hi = T / 2, i, m;
+      function ok(us) { return sweepGap(y0, roads[0].y, us, crossSide(roads, y0, us)[0], F) >= CASC_WIDE + 4; }
+      // what the main holds straight for its own sake: a main that divides
+      // the moment it reaches the throat reads as no main at all, and the
+      // station has no straight line anywhere in it
+      var want = CASC_LEAD + CASC_STRAIGHT * (T - CASC_LEAD);
+      if (ok(want)) return want;
+      // if that much straight still isn't a vehicle's width clear of the
+      // lead, push on until it is
+      if (!ok(hi)) return want;       // nothing here will buy the width: keep the straight
+      lo = want;
+      for (i = 0; i < 20; i++) { m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; }
+      return hi;
+    }
+    var usA = sweepStart(outG, yIn, pc.DO.fan), usD = sweepStart(inG, yOut, pc.AI.fan);
+    var la = crossSide(outG, yIn, usA), ld = crossSide(inG, yOut, usD);
+    // Where each sweep passes the middle road's level. Its line can only
+    // begin past the later of the two, or the other sweep would cross it;
+    // the two junctions are staggered so each stream has its own.
+    function passU(us, y0, yEnd, Ls) {
+      return us + invSmooth(Math.abs(mid.y - y0) / Math.abs(yEnd - y0)) * Ls;
+    }
+    var midF = Math.max(passU(usA, yIn, outG[0].y, la[0]), passU(usD, yOut, inG[0].y, ld[0])) + CASC_PAST;
+    addFan('PI', usA, yIn, [mid, outG[0]], la[0], midF + 8);   // arrivals, across to the far side
+    addFan('PO', usD, yOut, [mid, inG[0]], ld[0], midF);       // departures, the same way
     function piece(id, a, b, ya, yb) { pc[id] = { id: id, kind: 'curve', u0: a, u1: b, y0: ya, y1: yb }; }
-    /* The scissors: two crossovers between the mains, laid one across the
-       other right by the home signal, so either main can reach either side
-       of the station. They change places once, midway between the mains —
-       the throat's one diamond, and the only thing in it that crosses
-       anything at all. */
-    var us = p.us;
-    piece('SI', LAD_LEAD, us - LAD_GAP, yIn, yOut);    // a train coming in, crossing to the out main
-    piece('SO', LAD_LEAD, us - LAD_GAP, yOut, yIn);    // one going out, crossing from the in main
-    /* One ladder to each side of the mains, running out to the far road
-       with every nearer road branching off it. Each is used by both
-       streams, as a real station's is: a train arriving for a road on the
-       far side crosses the scissors first and then runs down that side's
-       ladder — the same ladder that side's departures leave by. That is
-       what makes this throat honest work: the two cannot both be had at
-       once, and the signalbox has to choose. */
-    addFan('LA', us, yIn, inG);                          // the in main's side
-    addFan('LB', us, yOut, outG);                        // the out main's side
-    /* The road between the mains leaves each main right where that main
-       becomes its ladder, the two legs meeting on it as a wye. It runs
-       alongside the ladders rather than ahead of them, so it costs the
-       throat no length and is laid as gently as they are; a train on it has
-       passed the ladder's points, which is why taking it and taking that
-       ladder are not had together (sharesMainPoints). */
-    var mU = Math.max(us + LAD_MIN_STEP,
-                      Math.min(lim(mid), pc.LA.u1, pc.LB.u1));   // as long as the road allows
-    piece('MA', us, mU, yIn, mid.y);
-    piece('MB', us, mU, yOut, mid.y);
-    // a road's own line begins where it is joined
+    var ua = pc.PI.u1, ud = pc.PO.u1;
+    for (k = 1; k < nOut; k++) { piece('C' + k, ua, ua + la[k], outG[k - 1].y, outG[k].y); ua += la[k]; }
+    for (k = 1; k < nIn; k++) { piece('E' + k, ud, ud + ld[k], inG[k - 1].y, inG[k].y); ud += ld[k]; }
+    // a road's own line begins at the outermost of its junctions
     RY.TRACKS.forEach(function (t) { start[t.id] = Infinity; });
-    [['LA', inG], ['LB', outG]].forEach(function (g) {
+    [['AI', inG], ['DO', outG], ['PI', [mid, outG[0]]], ['PO', [mid, inG[0]]]].forEach(function (g) {
       var fan = pc[g[0]].fan, roads = g[1];
       fan.branches.forEach(function (b) { start[b.road] = Math.min(start[b.road], b.u1); });
       var last = roads[roads.length - 1].id;
       start[last] = Math.min(start[last], fan.u1);
     });
-    start[mid.id] = Math.min(start[mid.id], mU);
-    var e = { side: side, pc: pc, start: start, inG: inG, outG: outG, mid: mid, yIn: yIn, yOut: yOut, us: us, end: T };
-    e.cross = (LAD_LEAD + us - LAD_GAP) / 2;   // the scissors' own crossing
+    var e = { side: side, pc: pc, start: start, inG: inG, outG: outG, mid: mid, yIn: yIn, yOut: yOut, end: T };
+    e.cross = sweepCross(pc.PI.fan, pc.PO.fan, T);
     (p._ends = p._ends || {})[key] = e;
     return e;
   }
@@ -879,8 +1163,8 @@
      the main, the junction where each of them joins it — a point of
      their track, which is why a train coming in to a near road and one
      leaving a far one still stand in each other's way. */
-  function ladderRoute(side, way, id) {
-    var e = ladderEnd(side), pc = e.pc, p = LAY.ladder, ck = side + way + id;
+  function cascadeRoute(side, way, id) {
+    var e = cascadeEnd(side), pc = e.pc, p = LAY.cascade, ck = side + way + id;
     if (p._routes && p._routes[ck]) return p._routes[ck];
     var steps = [], at = 0, j;
     var ki = -1, ko = -1;
@@ -898,24 +1182,24 @@
       at = fan.u1;
       if (t < n - 1) take(fid + 'b' + t);
     }
-    // A road on this main's own side is reached straight off its ladder;
-    // one on the far side by crossing the scissors first and then running
-    // down the other side's ladder; the road between the mains by its own
-    // leg off the main, where the ladder begins.
     if (way === 'in') {
-      if (ki >= 0) fanTo('LA', e.inG, ki);
-      else if (ko >= 0) { take('SI'); fanTo('LB', e.outG, ko); }
-      else take('MA');
+      if (ki >= 0) fanTo('AI', e.inG, ki);
+      else if (ko >= 0) {
+        fanTo('PI', [e.mid, e.outG[0]], 1);
+        for (j = 1; j <= ko; j++) { run(e.outG[j - 1].id, pc['C' + j].u0); take('C' + j); }
+      } else fanTo('PI', [e.mid, e.outG[0]], 0);       // the middle road itself
     } else {
-      if (ko >= 0) fanTo('LB', e.outG, ko);
-      else if (ki >= 0) { take('SO'); fanTo('LA', e.inG, ki); }
-      else take('MB');
+      if (ko >= 0) fanTo('DO', e.outG, ko);
+      else if (ki >= 0) {
+        fanTo('PO', [e.mid, e.inG[0]], 1);
+        for (j = 1; j <= ki; j++) { run(e.inG[j - 1].id, pc['E' + j].u0); take('E' + j); }
+      } else fanTo('PO', [e.mid, e.inG[0]], 0);
     }
     run(id, Math.max(e.end, at));
     var y0 = way === 'in' ? e.yIn : e.yOut, pts = [{ x: ladX(side, 0), y: y0 }], yOf = {};
     RY.TRACKS.forEach(function (t) { yOf[t.id] = t.y; });
     steps.forEach(function (st) {
-      if (st.piece) cat(pts, ladPts(side, pc[st.piece], st.leadT), false);
+      if (st.piece) cat(pts, cascPts(side, pc[st.piece], st.leadT), false);
       else if (st.b > st.a) pts.push({ x: ladX(side, st.a), y: yOf[st.road] }, { x: ladX(side, st.b), y: yOf[st.road] });
     });
     // the train carries on along its road toward the platforms: as track
@@ -932,21 +1216,12 @@
     for (var i = 0; i < r.steps.length; i++) if (r.steps[i].piece === id) return true;
     return false;
   }
-  function pair(r1, r2, x, y) {
-    return (takesPiece(r1, x) && takesPiece(r2, y)) || (takesPiece(r1, y) && takesPiece(r2, x));
+  function sweepsCross(r1, r2) {
+    return (takesPiece(r1, 'PI') && takesPiece(r2, 'PO')) || (takesPiece(r1, 'PO') && takesPiece(r2, 'PI'));
   }
-  // the two legs of the scissors cross each other between the mains
-  function scissorsCross(r1, r2) { return pair(r1, r2, 'SI', 'SO'); }
-  /* The road between the mains leaves each main at the very point where
-     that main becomes its ladder, so a train onto it and a train down that
-     ladder pass over the same points. */
-  function sharesMainPoints(r1, r2) {
-    return pair(r1, r2, 'MA', 'LA') || pair(r1, r2, 'MB', 'LB');
-  }
-  function ladderClash(r1, r2) {
+  function cascadeClash(r1, r2) {
     var i, j, a, b;
-    if (scissorsCross(r1, r2)) return true;    // the throat's one crossing
-    if (sharesMainPoints(r1, r2)) return true;
+    if (sweepsCross(r1, r2)) return true;      // the throat's one crossing
     for (i = 0; i < r1.steps.length; i++) {
       a = r1.steps[i];
       for (j = 0; j < r2.steps.length; j++) {
@@ -960,7 +1235,7 @@
   /* Where road id's starter signal stands at one end — the signal a train
      leaving that way waits at, and where a through train holds if the
      throat beyond is busy (train.js sFarGate). Usually 30 in from the
-     throat. In a realistic throat a road's own line runs on out past that,
+     throat. In a cascade throat a road's own line runs on out past that,
      so its starter goes as close as it safely can to where its departures
      branch off: just past the branch, but past the fouling point of every
      other route that touches the line too, so a train standing at it
@@ -991,15 +1266,15 @@
 
   /* Where a starter actually stands: x along its road, and dy, which side
      of it (the west starters stand on the north side, the east ones on the
-     south). In a realistic throat, crossovers run between the roads out
+     south). In a cascade throat, crossovers run between the roads out
      there, so a post that would land on one moves to the road's other
      side, or failing that, back toward the platform until it's clear —
      which only ever has a train stop a little sooner. */
   RY.starterPos = function (side, id) {
     var dy = side === 'W' ? -34 : 34, y = RY.TRACKS[id].y, k, s;
-    if (!LAY.ladder) return { x: side === 'W' ? LAY.xThroatW + 30 : LAY.xThroatE - 30, dy: dy };
+    if (!LAY.cascade) return { x: side === 'W' ? LAY.xThroatW + 30 : LAY.xThroatE - 30, dy: dy };
     var x = starterBase(side, id);
-    var p = LAY.ladder, key = side + id;
+    var p = LAY.cascade, key = side + id;
     if (p._post && p._post[key]) return p._post[key];
     var out = { x: x, dy: dy }, inw = side === 'W' ? 1 : -1;
     search: for (k = 0; k <= 40; k++) {
@@ -1014,7 +1289,7 @@
 
   RY.starterX = function (side, id) { return RY.starterPos(side, id).x; };
 
-  /* A realistic throat is long, and a road's starter stands right out at its
+  /* A cascade throat is long, and a road's starter stands right out at its
      own branch, so a train booked away would otherwise sit in the platform
      holding the whole road while the throat cleared. Instead the platform
      end gets a starter of its own, and the one at the branch becomes its
@@ -1023,8 +1298,8 @@
      Null where the branch starter is already at the platform end (a goods
      line, whose crossovers run in that far) — there one signal is enough. */
   RY.platStarterPos = function (side, id) {
-    if (!LAY.ladder) return null;
-    var p = LAY.ladder, key = side + id;
+    if (!LAY.cascade) return null;
+    var p = LAY.cascade, key = side + id;
     if (p._plat && p._plat[key] !== undefined) return p._plat[key];
     var inw = side === 'W' ? 1 : -1, y = RY.TRACKS[id].y, out = null;
     var x0 = side === 'W' ? LAY.xThroatW + 30 : LAY.xThroatE - 30;
@@ -1041,15 +1316,15 @@
     return out;
   };
   function starterBase(side, id) {
-    var p = LAY.ladder, key = side + id;
+    var p = LAY.cascade, key = side + id;
     if (p._starter && p._starter[key] !== undefined) return p._starter[key];
-    var e = ladderEnd(side), dep = ladderRoute(side, 'out', id).steps;
+    var e = cascadeEnd(side), dep = cascadeRoute(side, 'out', id).steps;
     var u = dep[dep.length - 1].a + 30;        // just past where its own departures leave it
     RY.TRACKS.forEach(function (t) {
       if (t.id === id) return;
       ['in', 'out'].forEach(function (way) {
-        ladderRoute(side, way, t.id).steps.forEach(function (st) {
-          if (!st.piece && st.road === id) u = Math.max(u, st.b + LAD_FOUL);
+        cascadeRoute(side, way, t.id).steps.forEach(function (st) {
+          if (!st.piece && st.road === id) u = Math.max(u, st.b + CASC_FOUL);
         });
       });
     });
@@ -1064,9 +1339,9 @@
      road's own departure crossover, which nothing can be using while a
      train is coming in on that road. */
   RY.entryClearX = function (side, id) {
-    var p = LAY.ladder, key = side + id;
+    var p = LAY.cascade, key = side + id;
     if (p._entry && p._entry[key] !== undefined) return p._entry[key];
-    var e = ladderEnd(side), arr = ladderRoute(side, 'in', id).steps, u = 0, i;
+    var e = cascadeEnd(side), arr = cascadeRoute(side, 'in', id).steps, u = 0, i;
     for (i = 0; i < arr.length; i++) if (arr[i].piece) {
       // A lead is the one piece a route may use only part of, and while a
       // train is on it it is on the track every road off it is reached by:
@@ -1074,13 +1349,13 @@
       // which, for the road the lead itself becomes, is the far end.
       var q = e.pc[arr[i].piece], uq = q.u0;
       if (q.kind === 'lead') uq += (arr[i].leadT === undefined ? 1 : arr[i].leadT) * (q.u1 - q.u0);
-      u = Math.max(u, uq + LAD_FOUL);
+      u = Math.max(u, uq + CASC_FOUL);
     }
     RY.TRACKS.forEach(function (t) {
       if (t.id === id) return;
       ['in', 'out'].forEach(function (way) {
-        ladderRoute(side, way, t.id).steps.forEach(function (st) {
-          if (!st.piece && st.road === id) u = Math.max(u, st.b + LAD_FOUL);
+        cascadeRoute(side, way, t.id).steps.forEach(function (st) {
+          if (!st.piece && st.road === id) u = Math.max(u, st.b + CASC_FOUL);
         });
       });
     });
@@ -1092,23 +1367,13 @@
   /* The track two routes through one end share, as a span of u: the piece
      both take, or the stretch of a road both run along. Null when they
      share none — they can then run at once whatever either is doing. */
-  function ladderShared(r1, r2, e) {
+  function cascadeShared(r1, r2, e) {
     var pc = e.pc, lo = Infinity, hi = -Infinity;
-    if (scissorsCross(r1, r2)) { lo = Math.min(lo, e.cross); hi = Math.max(hi, e.cross); }
-    if (sharesMainPoints(r1, r2)) { lo = Math.min(lo, e.us); hi = Math.max(hi, e.us); }
+    if (sweepsCross(r1, r2)) { lo = Math.min(lo, e.cross); hi = Math.max(hi, e.cross); }
     r1.steps.forEach(function (a) {
       r2.steps.forEach(function (b) {
         var u0, u1;
-        if (a.piece && a.piece === b.piece) {
-          var q = pc[a.piece];
-          u0 = q.u0;
-          // a ladder is the one piece two routes may share only part of:
-          // what they really share ends where the first of them turns off
-          if (q.kind === 'lead') {
-            var t = Math.min(a.leadT === undefined ? 1 : a.leadT, b.leadT === undefined ? 1 : b.leadT);
-            u1 = q.u0 + t * (q.u1 - q.u0);
-          } else u1 = q.u1;
-        }
+        if (a.piece && a.piece === b.piece) { u0 = pc[a.piece].u0; u1 = pc[a.piece].u1; }
         else if (!a.piece && !b.piece && a.road === b.road && a.a <= b.b + 0.5 && b.a <= a.b + 0.5) {
           u0 = Math.max(a.a, b.a); u1 = Math.min(a.b, b.b);
         } else return;
@@ -1125,12 +1390,12 @@
      road `arr` can be let in behind it and run straight to its platform.
      Null when the two share nothing at all. */
   RY.departClearX = function (side, dep, arr) {
-    var p = LAY.ladder;
+    var p = LAY.cascade;
     if (!p) return null;
     var key = side + dep + '>' + arr;
     if (p._dclear && p._dclear[key] !== undefined) return p._dclear[key];
-    var sh = ladderShared(ladderRoute(side, 'out', dep), ladderRoute(side, 'in', arr), ladderEnd(side));
-    var x = sh ? ladX(side, sh.u0 - LAD_FOUL) : null;
+    var sh = cascadeShared(cascadeRoute(side, 'out', dep), cascadeRoute(side, 'in', arr), cascadeEnd(side));
+    var x = sh ? ladX(side, sh.u0 - CASC_FOUL) : null;
     (p._dclear = p._dclear || {})[key] = x;
     return x;
   };
@@ -1143,12 +1408,12 @@
      holds its end of the station far longer than any one crossover would.
      Null when the two share nothing at all. */
   RY.arriveClearX = function (side, arr, dep) {
-    var p = LAY.ladder;
+    var p = LAY.cascade;
     if (!p) return null;
     var key = side + arr + '<' + dep;
     if (p._aclear && p._aclear[key] !== undefined) return p._aclear[key];
-    var sh = ladderShared(ladderRoute(side, 'in', arr), ladderRoute(side, 'out', dep), ladderEnd(side));
-    var x = sh && sh.u1 !== Infinity ? ladX(side, sh.u1 + LAD_FOUL) : null;
+    var sh = cascadeShared(cascadeRoute(side, 'in', arr), cascadeRoute(side, 'out', dep), cascadeEnd(side));
+    var x = sh && sh.u1 !== Infinity ? ladX(side, sh.u1 + CASC_FOUL) : null;
     (p._aclear = p._aclear || {})[key] = x;
     return x;
   };
@@ -1157,12 +1422,12 @@
      road itself — and the platform it leads to — is free for the next
      train, whatever the rest of the throat is doing. */
   RY.roadClearX = function (side, id) {
-    var p = LAY.ladder;
+    var p = LAY.cascade;
     if (!p) return null;
     var key = side + id;
     if (p._rclear && p._rclear[key] !== undefined) return p._rclear[key];
-    var steps = ladderRoute(side, 'out', id).steps;
-    var x = ladX(side, steps[steps.length - 1].a - LAD_FOUL);
+    var steps = cascadeRoute(side, 'out', id).steps;
+    var x = ladX(side, steps[steps.length - 1].a - CASC_FOUL);
     (p._rclear = p._rclear || {})[key] = x;
     return x;
   };
@@ -1185,7 +1450,7 @@
      holding the whole lead until it is in among the platforms. */
   /* How far in two routes at this end have to come before a train on one
      is clear of a train on the other — measured off the curves themselves,
-     not guessed. LAD_FOUL is the usual allowance past a turnout, and on a
+     not guessed. CASC_FOUL is the usual allowance past a turnout, and on a
      crossover it is plenty; but these leads and sweeps leave tangent to the
      line they come off and open out slowly, so two of them can still be
      within a vehicle's width of each other hundreds of units past the
@@ -1199,15 +1464,15 @@
     }
     return null;
   }
-  function ladderApartX(side, a, b) {
-    var p = LAY.ladder, key = side + a + '|' + b;
+  function cascadeApartX(side, a, b) {
+    var p = LAY.cascade, key = side + a + '|' + b;
     if (p._apart && p._apart[key] !== undefined) return p._apart[key];
-    var A = ladderRoute(side, 'in', a).pts, B = ladderRoute(side, 'in', b).pts, u, x, ya, yb, out = null;
+    var A = cascadeRoute(side, 'in', a).pts, B = cascadeRoute(side, 'in', b).pts, u, x, ya, yb, out = null;
     for (u = 0; u <= p.T + 400; u += 4) {
       x = ladX(side, u);
       ya = yOnRoute(A, x); yb = yOnRoute(B, x);
       if (ya === null || yb === null) break;
-      if (Math.abs(ya - yb) >= LAD_WIDE) { out = x; break; }
+      if (Math.abs(ya - yb) >= CASC_WIDE) { out = x; break; }
     }
     if (out === null) out = ladX(side, p.T + 400);
     (p._apart = p._apart || {})[key] = out;
@@ -1215,11 +1480,11 @@
   }
 
   RY.followClearX = function (side, lead, follow) {
-    var p = LAY.ladder;
+    var p = LAY.cascade;
     if (!p) return null;
     var key = side + lead + '>' + follow;
     if (p._follow && p._follow[key] !== undefined) return p._follow[key];
-    var a = ladderRoute(side, 'in', lead).steps, b = ladderRoute(side, 'in', follow).steps, pc = ladderEnd(side).pc, u = 0;
+    var a = cascadeRoute(side, 'in', lead).steps, b = cascadeRoute(side, 'in', follow).steps, pc = cascadeEnd(side).pc, u = 0;
     a.forEach(function (sa) {
       b.forEach(function (sb) {
         if (sa.piece && sa.piece === sb.piece) {
@@ -1233,38 +1498,38 @@
         }
       });
     });
-    var clear = RY.entryClearX(side, lead), x = ladX(side, u + LAD_FOUL);
+    var clear = RY.entryClearX(side, lead), x = ladX(side, u + CASC_FOUL);
     x = side === 'W' ? Math.min(x, clear) : Math.max(x, clear);
     // ...but never before the two are a vehicle's width apart on the ground
-    var apart = ladderApartX(side, lead, follow);
+    var apart = cascadeApartX(side, lead, follow);
     x = side === 'W' ? Math.max(x, apart) : Math.min(x, apart);
     (p._follow = p._follow || {})[key] = x;
     return x;
   };
 
-  /* Where to draw point blades in a realistic throat: wherever a crossover
+  /* Where to draw point blades in a cascade throat: wherever a crossover
      leaves a line that also carries on — the line running on past it, or
      another crossover landing there to join it. */
-  /* Where to draw point blades in a realistic throat: where each main
+  /* Where to draw point blades in a cascade throat: where each main
      divides, where each leg lands on the middle road, where a lead
      leaves it again, and where every road branches off a lead. */
-  RY.ladderTurnouts = function () {
+  RY.cascadeTurnouts = function () {
     var out = [];
-    if (!LAY.ladder) return out;
+    if (!LAY.cascade) return out;
     ['W', 'E'].forEach(function (side) {
-      var e = ladderEnd(side), pc = e.pc, inw = side === 'W' ? 1 : -1, id, q, pts, fan, L;
+      var e = cascadeEnd(side), pc = e.pc, inw = side === 'W' ? 1 : -1, id, q, pts, fan, L;
       for (id in pc) {
         q = pc[id];
-        pts = ladPts(side, q);
+        pts = cascPts(side, q);
         if (q.kind === 'branch') {
           fan = pc[q.fk].fan; L = fan.u1 - fan.u0;
           out.push(ladFrame(pts[0], inw, fan.sg * leadSlope(Math.abs(fan.y1 - fan.y0), L, fan.u0, q.br.u0), pts[3]));
         } else if (q.kind === 'curve') {
           out.push(ladFrame(pts[pts.length - 1], -inw, 0, pts[pts.length - 5]));
-          // the scissors legs divide from a main of their own; the middle
-          // road's two legs share the points the ladder already has
-          if (q.u0 <= LAD_LEAD + 0.5) out.push(ladFrame(pts[0], inw, 0, pts[4]));
-        } else {
+        } else if (q.u0 <= CASC_LEAD + 0.5) {
+          // a lead divides from its main here; a sweep held back on the
+          // main (sweepStart) is the straight leg of that same division,
+          // and has no blades of its own where it starts to curve
           out.push(ladFrame(pts[0], inw, 0, pts[4]));
         }
       }
@@ -1272,6 +1537,34 @@
     return out;
   };
 
+  RY.ladderTurnouts = function () {
+    var p = LAY.ladder, out = [];
+    if (!p) return out;
+    ['W', 'E'].forEach(function (side) {
+      var inw = side === 'W' ? 1 : -1, yA = LAY.mainA, yB = LAY.mainB, d1, d2, m, pts;
+      d1 = RY.sCurve(ladX(side, p.s0), yA, ladX(side, p.s1), yB, CURVE_N);
+      d2 = RY.sCurve(ladX(side, p.s0), yB, ladX(side, p.s1), yA, CURVE_N);
+      out.push(ladFrame(d1[0], inw, 0, d1[4]));
+      out.push(ladFrame(d2[0], inw, 0, d2[4]));
+      out.push(ladFrame(d1[d1.length - 1], -inw, 0, d1[d1.length - 5]));
+      out.push(ladFrame(d2[d2.length - 1], -inw, 0, d2[d2.length - 5]));
+      if (p.mid) {
+        [yA, yB].forEach(function (yM) {
+          m = RY.sCurve(ladX(side, p.mid.u0), yM, ladX(side, p.mid.u1), p.mid.y, CURVE_N);
+          out.push(ladFrame(m[0], inw, 0, m[4]));
+        });
+      }
+      // A main becoming its lead isn't a turnout; every road off the lead is.
+      ['A', 'B'].forEach(function (key) {
+        var fan = p.fans[key], L = fan.u1 - fan.u0;
+        fan.branches.forEach(function (br) {
+          pts = ladBranchPts(side, br);
+          out.push(ladFrame(pts[0], inw, fan.sg * Math.abs(fan.y1 - fan.y0) * dsmooth(br.t) / L, pts[3]));
+        });
+      });
+    });
+    return out;
+  };
 
   /* Full journey: off-stage -> home signal -> throat -> road -> throat
      -> off-stage.  Arc length from the start to the home signal is the
@@ -1306,9 +1599,9 @@
       }
       return RY.makePath(p);
     }
-    if (LAY.ladder) {
+    if (LAY.cascade) {
       var croad = trackAtY(trackY), cid = croad ? croad.id : 0;
-      var cw = ladderRoute('W', dir > 0 ? 'in' : 'out', cid).pts, ce = ladderRoute('E', dir > 0 ? 'out' : 'in', cid).pts;
+      var cw = cascadeRoute('W', dir > 0 ? 'in' : 'out', cid).pts, ce = cascadeRoute('E', dir > 0 ? 'out' : 'in', cid).pts;
       if (dir > 0) {
         p.push({ x: LAY.xWestEnd, y: my });
         cat(p, cw, false);
@@ -1318,6 +1611,22 @@
         p.push({ x: LAY.xEastEnd, y: my });
         cat(p, ce, false);
         cat(p, cw.slice().reverse(), false);
+        p.push({ x: LAY.xWestEnd, y: my });
+      }
+      return RY.makePath(p);
+    }
+    if (LAY.ladder) {
+      var road = trackAtY(trackY), id = road ? road.id : 0, from = dir > 0 ? 'B' : 'A';
+      var w = ladderRoute('W', from, id), e = ladderRoute('E', from, id);
+      if (dir > 0) {
+        p.push({ x: LAY.xWestEnd, y: my });
+        cat(p, w, false);
+        cat(p, e.slice().reverse(), false);
+        p.push({ x: LAY.xEastEnd, y: my });
+      } else {
+        p.push({ x: LAY.xEastEnd, y: my });
+        cat(p, e, false);
+        cat(p, w.slice().reverse(), false);
         p.push({ x: LAY.xWestEnd, y: my });
       }
       return RY.makePath(p);
@@ -1407,6 +1716,20 @@
     }
     return false;
   }
+  function buildLadderCrossTable() {
+    var table = { W: [], E: [] }, n = RY.TRACKS.length, i, j, a, b, key, hit;
+    for (i = 0; i < n; i++) {
+      table.W[i] = []; table.E[i] = [];
+      a = ladderRes('B', i);                    // the dir>0 route, on main B
+      for (j = 0; j < n; j++) {
+        b = ladderRes('A', j);                  // the dir<0 route, on main A
+        hit = false;
+        for (key in a) if (b[key]) { hit = true; break; }
+        table.W[i][j] = table.E[i][j] = hit;
+      }
+    }
+    return table;
+  }
   /* table[side][i][j]: does the dir>0 route through `side` to road i
      clash with the dir<0 one to road j? A dir>0 train comes in at the
      west and goes out at the east; a dir<0 one the other way about. */
@@ -1416,18 +1739,18 @@
      set on both would overlap on the map. A train arriving for PF5 and one
      leaving PF4 westward at Kaveripuram (Realistic) pass 20 apart, against
      a vehicle 37 wide. So the table asks the curves, not just the track. */
-  function ladderTooClose(side, arr, dep) {
-    var A = ladderRoute(side, 'in', arr).pts, D = ladderRoute(side, 'out', dep).pts;
-    var p = LAY.ladder, u, x, ya, yd;
+  function cascadeTooClose(side, arr, dep) {
+    var A = cascadeRoute(side, 'in', arr).pts, D = cascadeRoute(side, 'out', dep).pts;
+    var p = LAY.cascade, u, x, ya, yd;
     for (u = 0; u <= p.T; u += 4) {
       x = ladX(side, u);
       ya = yOnRoute(A, x); yd = yOnRoute(D, x);
       if (ya === null || yd === null) continue;
-      if (Math.abs(ya - yd) < LAD_WIDE) return true;
+      if (Math.abs(ya - yd) < CASC_WIDE) return true;
     }
     return false;
   }
-  function buildLadderCrossTable() {
+  function buildCascadeCrossTable() {
     var table = { W: [], E: [] }, n = RY.TRACKS.length;
     ['W', 'E'].forEach(function (side) {
       var posWay = side === 'W' ? 'in' : 'out', negWay = side === 'W' ? 'out' : 'in', i, j;
@@ -1435,14 +1758,15 @@
         table[side][i] = [];
         for (j = 0; j < n; j++) {
           var arr = side === 'W' ? i : j, dep = side === 'W' ? j : i;
-          table[side][i][j] = ladderClash(ladderRoute(side, posWay, i), ladderRoute(side, negWay, j)) ||
-                              ladderTooClose(side, arr, dep);
+          table[side][i][j] = cascadeClash(cascadeRoute(side, posWay, i), cascadeRoute(side, negWay, j)) ||
+                              cascadeTooClose(side, arr, dep);
         }
       }
     });
     return table;
   }
   function buildCrossTable() {
+    if (LAY.cascade) return buildCascadeCrossTable();
     if (LAY.ladder) return buildLadderCrossTable();
     var sides = { W: [LAY.xWestHome, LAY.xThroatW], E: [LAY.xThroatE, LAY.xEastHome] };
     var table = {}, side, span, lo, hi, i, j;
@@ -1491,27 +1815,58 @@
   RY.buildTrackwork = function () {
     var segs = [], t, i, offA, offB;
 
-    if (LAY.ladder) {
-      var ends = {};
+    if (LAY.cascade) {
+      var cends = {};
       ['W', 'E'].forEach(function (side) {
-        var e = ladderEnd(side), end = side === 'W' ? LAY.xWestEnd : LAY.xEastEnd, id, q;
-        ends[side] = e;
-        // Each main, from off-stage to where it becomes its ladder: the
-        // scissors leaves it by the home signal and the other leg lands
-        // back on it just short of here, so the straight runs through.
-        segs.push(RY.makePath([{ x: end, y: e.yIn }, { x: ladX(side, e.us), y: e.yIn }]));
-        segs.push(RY.makePath([{ x: end, y: e.yOut }, { x: ladX(side, e.us), y: e.yOut }]));
-        for (id in e.pc) segs.push(RY.makePath(ladPts(side, e.pc[id])));
+        var e = cascadeEnd(side), end = side === 'W' ? LAY.xWestEnd : LAY.xEastEnd, id, q;
+        cends[side] = e;
+        // Each main, from off-stage to where it gives out: its own side's
+        // lead curves off it at CASC_LEAD, and what carries straight on is
+        // the cross-side sweep, which may hold the main's line a good way
+        // further before it begins to cross (see sweepStart).
+        segs.push(RY.makePath([{ x: end, y: e.yIn }, { x: ladX(side, e.pc.PI.fan.u0), y: e.yIn }]));
+        segs.push(RY.makePath([{ x: end, y: e.yOut }, { x: ladX(side, e.pc.PO.fan.u0), y: e.yOut }]));
+        for (id in e.pc) segs.push(RY.makePath(cascPts(side, e.pc[id])));
       });
       // every road, from where its line begins at one end to the other
       for (i = 0; i < RY.TRACKS.length; i++) {
         t = RY.TRACKS[i];
-        segs.push(RY.makePath([{ x: ladX('W', ends.W.start[t.id]), y: t.y },
-                               { x: ladX('E', ends.E.start[t.id]), y: t.y }]));
+        segs.push(RY.makePath([{ x: ladX('W', cends.W.start[t.id]), y: t.y },
+                               { x: ladX('E', cends.E.start[t.id]), y: t.y }]));
       }
       return segs;
     }
 
+    if (LAY.ladder) {
+      var p = LAY.ladder, yA = LAY.mainA, yB = LAY.mainB;
+      ['W', 'E'].forEach(function (side) {
+        var end = side === 'W' ? LAY.xWestEnd : LAY.xEastEnd;
+        // each main, from off-stage to where it becomes its lead
+        segs.push(RY.makePath([{ x: end, y: yA }, { x: ladX(side, p.fanStart), y: yA }]));
+        segs.push(RY.makePath([{ x: end, y: yB }, { x: ladX(side, p.fanStart), y: yB }]));
+        // the scissors
+        segs.push(RY.makePath(RY.sCurve(ladX(side, p.s0), yA, ladX(side, p.s1), yB, CURVE_N)));
+        segs.push(RY.makePath(RY.sCurve(ladX(side, p.s0), yB, ladX(side, p.s1), yA, CURVE_N)));
+        // the road between the mains, off both of them
+        if (p.mid) {
+          segs.push(RY.makePath(RY.sCurve(ladX(side, p.mid.u0), yA, ladX(side, p.mid.u1), p.mid.y, CURVE_N)));
+          segs.push(RY.makePath(RY.sCurve(ladX(side, p.mid.u0), yB, ladX(side, p.mid.u1), p.mid.y, CURVE_N)));
+        }
+        // each lead, and every road's curve off it
+        ['A', 'B'].forEach(function (key) {
+          var fan = p.fans[key];
+          segs.push(RY.makePath(ladLeadPts(side, fan, 1)));
+          fan.branches.forEach(function (br) { segs.push(RY.makePath(ladBranchPts(side, br))); });
+        });
+      });
+      // every road straight, from where it leaves one throat to the other
+      for (i = 0; i < RY.TRACKS.length; i++) {
+        t = RY.TRACKS[i];
+        segs.push(RY.makePath([{ x: ladX('W', p.landing[t.id]), y: t.y },
+                               { x: ladX('E', p.landing[t.id]), y: t.y }]));
+      }
+      return segs;
+    }
 
     // Main-line tails, running as far as the last turnout in each throat.
     // A terminus has no west throat at all — its roads dead-end at their

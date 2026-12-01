@@ -47,25 +47,22 @@ main cut straight across the other's — the classic Northgate throat crosses
 itself 54 times.
 
 The realistic Northgate has the same seven roads, platforms and islands.
-Only the throat differs — it is the throat the two Indian realistic stations
-use (`throat: 'ladder'`), described in full under Kaveripuram (Realistic)
-below. In short: a **scissors crossover** between the two mains right by the
-home signal, so either main can reach either side of the station, and then
-**one ladder to each side**, running out to the far road with every nearer
-road branching off it. The scissors is the only thing in the throat that
-crosses anything, and it crosses only itself.
+Only the throat differs — it is the cascade throat the two Indian realistic
+stations use (`throat: 'cascade'`), described in full under Kaveripuram
+(Realistic) below. In short: each main runs out as one long lead to the far
+road on its own side, every nearer road branching off that lead, and the
+main's other leg sweeping straight across to the far side, with the middle
+road trailing off it. The only thing that crosses anything is those two
+sweeps, which cross each other once.
 
-That is a good deal less generous than the classic throat, and deliberately
-so. Each ladder is shared by both streams, as a real station's is: a train
-arriving for a road on the far side crosses the scissors and then runs down
-the ladder its departures leave by, and the two cannot be had at once.
-Fifteen pairs of moves may run together at each end against the classic
-Northgate's twenty-one. The classic throat buys its twenty-one by crossing
-itself fifty-four times, which no railway would build; this one buys its
-fifteen by being buildable. It is laid in a wider world (`worldW: 3200`) so
-that nothing in it comes out sharp, the map draws smaller for it, and it
-allows the same half as much again on lateness (`lateness: 1.5`) as the
-other realistic stations.
+It works exactly as hard as the classic Northgate — twenty-one pairs of
+moves may run at once at each end, the same twenty-one — though it gets
+there differently: the classic throat crosses itself everywhere and the
+cascade only once, and what the cascade loses instead is the length it
+takes to keep every route a vehicle's width from every other. Its throats
+need that length, so it is laid in a wider world (`worldW: 3600`) and the
+map draws smaller, and it allows the same half as much again on lateness
+(`lateness: 1.5`) as the other realistic stations.
 
 ### Kaveripuram Junction is laid out and fitted out like an Indian station
 
@@ -151,51 +148,74 @@ an Indian Railways station is:
   to match instead of the warning yellow used elsewhere. All of this shows
   in the cab view too.
 
-### Kaveripuram Junction (Realistic) crosses between the mains, then climbs a ladder
+### Kaveripuram Junction (Realistic) runs each main out to the far road
 
 The same station, roads, platforms and trains as Kaveripuram, with a
-different throat at each end (`throat: 'ladder'`, `planLadder` in
+different throat at each end (`throat: 'cascade'`, `planCascade` in
 `js/geom.js`). No road is curved straight off a main. Instead:
 
-- **A scissors crossover between the mains, right by the home signal.** At
-  each end one main runs in and one runs out, and two crossovers are laid
-  one across the other between them, so a train on either main can be put
-  on to either. This is the only thing in the throat that crosses anything,
-  and what it crosses is the other half of itself — one diamond, where a
-  classic fan throat has fifty-four.
-- **Then one ladder to each side of the mains.** Past the scissors each main
-  becomes a ladder running out to the far road on its own side, carrying on
-  as that road, with every nearer road branching off it in the order the
-  ladder passes them. So a train from the west for road 8 runs straight in
-  off its main without stepping across anything, and the throat reaches the
-  corner of the map instead of leaving it empty.
-- **Each ladder is shared by both streams**, which is the whole character
-  of the thing. A train arriving for a road on the far side crosses the
-  scissors and then runs down the far side's ladder — the same ladder that
-  side's departures leave by. Two such moves cannot be had at once and the
-  box has to choose. That is how a real station works, and it is why this
-  throat is honest work rather than a wider version of the plain one.
-- **The road between the mains** has a leg off each main where that main
-  becomes its ladder, the two meeting on it as a wye. It runs alongside the
-  ladders rather than ahead of them, so it costs the throat no length and is
-  laid as gently as they are. A train on it has passed the ladder's points,
-  so taking it and taking that ladder are not had together either
-  (`sharesMainPoints`).
-- **The branches off a ladder** each leave at a turnout of their own. Each
-  curve is the ladder's own shape less a swell that grows from nothing: it
-  leaves tangent to the ladder, can never be on the far side of it, and
-  arrives level on its road a little past where the ladder crossed that
-  road's level — so the road's own line begins beyond the crossing and the
-  two never cross. They come out as long and as lazy as the ladder itself.
-- **Nothing in the throat is much sharper than anything else.** The scissors
-  and the longer ladder are the only two things laid end to end; everything
-  else runs alongside one of them. They share the throat's length in
-  proportion to how far each has to travel, so the crossing, the ladders and
-  the wye all come out at one sharpness — 0.71 at Kaveripuram (Realistic),
-  0.64 at Northgate, 0.57 at Pazhayapuram — and none is left short and
-  steep. Including the branches, every curve at Kaveripuram falls between
-  0.16 and 0.71, against 1.36 for a typical curve in a standard throat and
-  2.23 for the sharpest in the plain Kaveripuram's.
+- **Each main runs out to the far road.** At each end one main runs in and
+  one runs out, and each divides right by the home signal. One leg sweeps
+  out as a single lead to the outermost road on its own side, carrying on as
+  that road; the other sweeps across to the far side. So a train coming
+  from the west for road 8 runs straight in off its main, without stepping
+  across anything — and the throat reaches the corner of the map instead of
+  leaving it empty.
+- **The nearer roads branch off that lead**, each at a turnout of its own,
+  in the order the lead passes them. Each curve is the lead's own shape less
+  a swell that grows from nothing: it leaves tangent to the lead, can never
+  be on the far side of it, and arrives level on its road, a little past
+  where the lead crossed that road's level — so the road's own line begins
+  beyond the crossing and the two never cross. They come out as long and as
+  lazy as the lead itself.
+- **The other leg does not stop at the middle road.** It would be shorter
+  to run it on to road 4, flatten it there and start a fresh curve off the
+  other side — but a train would then take a bend, a flat and another bend
+  where one sweep would do, and the eye reads the flat as a kink. So the leg
+  carries straight on, in a single sweep from the main to the first road of
+  the far side, with the middle road trailing off it like any other road off
+  a lead. The price is that the two sweeps cross each other once, between
+  the mains; nothing else in the throat crosses anything. That costs no
+  moves, because the two shared the middle road's line before and so could
+  never run together anyway (cascadeClash).
+- **The main itself runs straight, and the lead curves off it.** A main
+  that divides the moment it reaches the throat reads as no main at all:
+  there would be no straight line anywhere in the station, which is not
+  what track looks like. So what carries the main's own line on is the
+  cross-side sweep, with the lead curving away from it — one set of blades
+  there, not two — and the main holds that straight for the first 398 px of
+  a 1266 px throat (`CASC_STRAIGHT`, `sweepStart`) before it begins to
+  cross. The two mains then cross each other once, deep in the throat,
+  which is exactly what a flat junction is and where one belongs.
+  The join costs nothing in smoothness, because a lead's curve begins with
+  no slope and no curvature: it grows out of the straight rather than
+  meeting it at an angle.
+  The straight is held for its own sake, but it also solves something it
+  was not aimed at. A sweep and the lead it runs towards start a main's
+  width apart and finish a road's width apart, but in between the sweep
+  crosses the whole middle band in one go while the lead, bound for the far
+  corner, has barely begun to fall — so they used to pinch together partway
+  across, within 20 of each other at Kaveripuram, against a vehicle 37 wide.
+  Nothing touched, but nothing could pass either. Holding the main straight
+  opens that pinch, and `sweepStart` holds it further still on the rare
+  road list where a third of the throat is not enough.
+- **Beyond that first road the far side is stepped**, road to road, one
+  crossover at a time. A lead out across the far side would have to cross
+  roads this end's own lead has already begun, so those two streams step
+  instead.
+- **Nothing in the throat is much sharper than anything else.** Each stream
+  across the station — the sweep off the main and the crossovers after it —
+  is laid in proportion to how far it has to travel, so no one of them comes
+  out sharper than the rest: every curve at Kaveripuram (Realistic) falls
+  between 0.15 and 0.78, against 1.36 for a typical curve in a standard
+  throat and 2.23 for the sharpest in the plain Kaveripuram's. What holds
+  the sharpest of them back is the rule that a through
+  freight standing at a goods line's starter must still fit clear of the
+  throat it came in by: a longer crossover lands deeper, which pushes that
+  starter deeper still.
+- Arrivals and departures never share a lead or a crossover: each road
+  carries two junctions, one for each stream. Where their crossovers share
+  the gap between two roads, the departure's lies nearer the signal.
 - **Each road's starter signal stands out by its own branch** (`RY.starterX`),
   as close to where its departures leave as it safely can. A train waiting at
   it, including a through train held there for the throat beyond, stands on
@@ -209,45 +229,43 @@ different throat at each end (`throat: 'ladder'`, `planLadder` in
   past the track their two routes share (`RY.followClearX`) — and no sooner
   than the point where the two are a vehicle's width apart on the ground,
   which is measured off the curves rather than assumed. A fixed allowance
-  past the turnout is plenty on a crossover, but a ladder and the branches
-  off it leave tangent to the line they come from and open out slowly: two
-  of them can still be all but touching a long way past the points, and a
-  train let in on that reckoning runs up alongside the one in front. A train
-  still clearing the throat is checked against by every other move until
-  it's clear.
+  past the turnout is plenty on a crossover, but these leads and sweeps
+  leave tangent to the line they come off and open out slowly: two of them
+  can still be all but touching a long way past the points, and a train let
+  in on that reckoning runs up alongside the one in front. A train still
+  clearing the throat is checked against by every other move until it's
+  clear.
 - **A train running out to the far road frees the nearer ones as it passes
-  them**, one by one, rather than holding the whole ladder until it is in
-  among the platforms. Every road on one side of the mains is reached off
-  that side's one ladder, so sharing it is the usual case, not the
-  exception: what two trains really share is only as much of it as the first
-  of them to turn off uses. So at Kaveripuram (Realistic), with a train from
-  the west running out to road 7, road 5 comes free the moment that train's
-  tail is past where road 5's line begins — 399 px short of the platform
-  ramp — then road 6 at 256, then road 8 at 134, instead of all three
-  waiting until it was as good as in the platform. The same reading of the
-  ladder says when a train bound for the road the ladder itself becomes has
-  finished with the throat: not at the points where it left the main, which
-  is where it would be on an ordinary crossover, but at the far end, because
-  the ladder is the track every road off it is reached by and it is on that
-  track the whole way.
-- **A road is free the moment its train is off it.** A departure stops
-  standing in an arrival's way as soon as it is off the track the two share
-  (`RY.departClearX`) — which, where that track is a ladder, means as soon
-  as it has turned off the ladder, not when it has run the whole length of
-  it — and its road and platform are free as soon as its route has taken it
-  off that road (`RY.roadClearX`). A train leaving road 7 westward is clear
-  of road 7 at x=932, well before it has run out of the throat at 1226, so
-  the next arrival can be given road 7 there and then and run straight in
-  behind it.
+  them**, one by one, rather than holding the whole lead until it is in among
+  the platforms. Two arrivals for the same side of the mains both come in off
+  the one lead, so sharing it is the usual case, not the exception: what they
+  really share is only as much of it as the first of them to turn off uses.
+  So at Kaveripuram (Realistic), with a train from the west running out to
+  road 7, road 5 comes free the moment that train's tail is past where road
+  5's line begins — 751 px short of the platform ramp — then road 6 at 517,
+  then road 8 at 318, instead of all three waiting until it was as good as
+  in the platform. The same reading of the lead says when a train bound for
+  the road the lead itself becomes has finished with the throat: not at the
+  points where it left the main, which is where it would be on an ordinary
+  crossover, but at the far end, because the lead is the track every road
+  off it is reached by and it is on that track the whole way.
+- **A road is free the moment its train is off it.** An arrival and a
+  departure at the same end cross the throat by quite separate crossovers,
+  so the one leaving stops standing in the other's way as soon as it is off
+  the track they share (`RY.departClearX`), and its road and platform are
+  free as soon as its route has taken it off that road (`RY.roadClearX`).
+  A train leaving road 7 westward is clear of road 7 well before it has run
+  out of the throat, so the next arrival can be given road 7 there and then
+  and run straight in behind it.
 - **And the same the other way round.** A train still running in stops
   standing in a departure's way as soon as its tail is past the track the
   two share (`RY.arriveClearX`), rather than when it is off the throat
   altogether. At Kaveripuram (Realistic) a train arriving from the west for
-  road 1 frees departures from roads 5 to 8 at x=397 and from road 4 at 545,
-  where otherwise all of them would wait until 1226 — the better part of two
-  train lengths earlier. It tells most for one run out along a ladder, which
-  is on the ladder the whole way in and so holds its end of the station
-  longer than any single crossover would.
+  road 1 frees departures from roads 5 to 8 at x=797 and from road 4 at 911,
+  where otherwise all of them would wait until 1426 — well over a train's
+  length earlier. It tells most for
+  one run out along a lead, which is on the lead the whole way in and so
+  holds its end of the station longer than any single crossover would.
 - **A train may follow another onto a road.** A road here runs on a long way
   past its platform, so a train leaving it is still on it, by the signals,
   well after it has left the platform. One arriving from the far end has
@@ -268,26 +286,26 @@ different throat at each end (`throat: 'ladder'`, `planLadder` in
   goods line, whose crossovers reach in to the platform end, keeps the one
   signal. Every signal has an overhead-line mast at it.
 
-The only diamond is where the two halves of the scissors cross. Everything
-else in the throat conflicts the way real track does — by being the same
-piece of rail. An arrival and a departure that want opposite sides of the
-mains never touch, so a train arriving from the west into road 5 can run
-while one leaves road 2 for the west; an arrival and a departure that want
-the same side share that side's ladder and cannot.
+The only diamond is where the two sweeps cross. An arrival into a road
+never uses track a departure from a road beyond it needs, so, for example,
+a train arriving from the west into road 3 can run while one leaves road 2
+for the west.
 
-That makes this throat markedly tighter to work than the plain station's.
-Nineteen pairs of moves may run together at each end against plain
-Kaveripuram's twenty-eight, fifteen against Northgate's twenty-one, eight
-against Pazhayapuram's ten. It is not a limitation to be engineered away:
-it is what one ladder a side costs, it is why a real signalbox has to think
-about the order it takes things in, and it is the point of the realistic
-stations. The extra lateness allowance below is there to pay for it.
-
-Two moves are also refused together if their curves pass within a vehicle's
-width of each other even where they share no rail (`ladderTooClose`), since
-a train set on each would overlap on the map. Nothing in these three throats
-actually trips that rule — the geometry is laid so it doesn't — but it is
-checked, from the drawn curves, for every pair at every end.
+Two moves are refused together if their curves pass within a vehicle's
+width of each other, whether or not they share a rail (`cascadeTooClose`).
+Routes that share no track can still run close enough that a train set on
+each would overlap on the map, and a real signalbox would refuse them for
+the same reason. The rule is enforced on the geometry rather than worked
+around in it: the throat is laid so that no pair of moves falls foul of it
+unless they actually cross, and twenty-eight pairs may run at once at each
+end — the same twenty-eight as the plain station, reached by keeping the
+tracks apart rather than by crossing over each other. Each road carries two
+junctions, one for each stream, so a train leaving road 3 eastward does not
+stand in the way of one arriving from the east into road 1 or road 2. That
+is what the two mains crossing each other buys, and it is why they cross
+rather than meeting in a scissors: a scissors puts a train from one main on
+to the other, and the other main is where the opposing stream lives, so
+every road behind it would be locked out at once.
 
 Its runs are longer and its throats slower to clear, so it allows half as
 much again on every lateness threshold and books its services that much more
@@ -295,20 +313,26 @@ slack (`lateness: 1.5`, `lateF` in game.js): a service reads as late after
 about 1.1 minutes rather than 0.75, and is cancelled after 12 at the home
 signal rather than 8.
 
-A scissors and a ladder laid end to end take room, so this station sits in
-a world two thirds as wide again (`worldW: 3200`), and the map shows it
-smaller for it. The width is set by the curves rather than the other way
-about: it is what the throat needs for nothing in it to come out sharp. The
-station sits in the middle of that world, so both ends get the same room and
-a train held at either home signal stands the same way onto the map — far
+Stepping road to road takes room, and holding each main straight for a
+third of the throat before it crosses takes more, so this station is laid
+in a world not quite twice as wide as the others (`worldW: 3600`), and the
+map shows it smaller. The width is set by the curves rather than the other
+way about: it is what the throat needs for nothing in it to come out sharp
+with the mains held straight. The station
+sits in the middle of that world, so both ends get the same room and a
+train held at either home signal stands the same way onto the map — far
 enough in that you can see it waiting, which is the whole point of a home
-signal. Of the 1066 px from the home signal to the platform ramps, the
-scissors takes the first 263 and the ladder the remaining 761, each in
-proportion to how far it has to travel; the middle road's wye runs the
-ladder's whole length alongside it, and every road branching off a ladder
-gets a curve of 202 to 263 px. A goods line, having no platform, lets its
-ladder run on in toward the station. The steepest point anywhere is 0.71,
-against 1.36 for a typical curve in a standard throat.
+signal. Where each main divides by the home signal, one leg runs out 1240 px
+as the lead to the far road on its own side; the other carries the main's
+line straight on for 398 px and then sweeps 325 to 430 px across to the
+first road of the far side, the crossovers carrying on from there, 205 to
+271 px each — sweep and crossovers alike laid in proportion to how far each
+has to travel, so none is sharper than the rest. Every road branching off a
+lead gets a curve of 214 to 263 px, and a goods line, having no platform,
+lets its last crossover run on in toward the station, as long as a held
+through freight still fits clear of the throat it came in by.
+The steepest point anywhere is gentler than the typical curve in the
+standard throat.
 
 ### Pazhayapuram Junction is the age of steam
 
@@ -372,29 +396,29 @@ that runs through it belong to the steam era:
   line, just above the top of the smokebox, with nothing of the engine in
   front of you and its smoke going up behind.
 
-### Pazhayapuram Junction (Realistic) crosses between the mains, then climbs a ladder
+### Pazhayapuram Junction (Realistic) runs each main out to the far road
 
-The steam-era station through the same throat as Kaveripuram (Realistic) —
-a scissors crossover between the mains by the home signal, then one ladder
-to each side running out to the far road with the nearer roads branching
-off it, no diamond but the scissors' own, and the same rule that two moves
-whose curves pass within a vehicle's width are not signalled together.
-Everything else is the plain station's: the same five roads, the same WP and
-WG engines, the same semaphores, and the same stone platforms under their
-cast-iron canopies.
+The steam-era station through the same cascade throat as Kaveripuram
+(Realistic) — each main running out as a lead to the far road on its own
+side with the nearer roads branching off it, the far side reached by one
+sweep across and crossovers after it, and no diamonds but the one where the
+two sweeps cross, and the same rule that two moves whose curves pass within
+a vehicle's width are not signalled together. Everything else is the plain
+station's: the same five roads, the same WP and WG engines, the same
+semaphores, and the same stone platforms under their cast-iron canopies.
 
 Two things are its own:
 
 - **Its roads sit square about the mains.** The plain station's `band` leaves
   the middle road almost alongside one main, which is no use to a throat
-  whose scissors crosses there, so this one uses `band: [295, 815]`. Platform
-  3 then lies midway between the mains and its wye off each of them is the
-  same gentle curve.
+  that sweeps across there, so this one uses `band: [295, 815]`. Platform 3
+  then lies midway between the mains and each main's two legs are the same
+  gentle curve.
 - **Its roads are further apart** than Kaveripuram's — 130 against 85 — so
-  its ladders have further to travel and its scissors less of the throat to
-  do it in. Laid in the same width of world (`worldW: 3200`), the steepest
-  point anywhere is still only 0.57, gentler than Kaveripuram (Realistic)'s
-  0.71 and well under the 1.36 of a standard throat.
+  every crossover has further to travel. Laid in the same width of world
+  (`worldW: 3600`), the steepest point anywhere is 0.67, gentler still than
+  Kaveripuram (Realistic)'s 0.78 and well under the 1.36 of a standard
+  throat.
 
 It allows the same half-as-much-again on lateness (`lateness: 1.5`), for the
 same reason: longer runs, and throats that take longer to clear.
