@@ -48,7 +48,7 @@ itself 54 times.
 
 The realistic Northgate has the same seven roads, platforms and islands.
 Only the throat differs — it is the throat the two Indian realistic stations
-use (`throat: 'cascade'`), described in full under Kaveripuram (Realistic)
+use (`throat: 'ladder'`), described in full under Kaveripuram (Realistic)
 below. In short: a **scissors crossover** between the two mains right by the
 home signal, so either main can reach either side of the station, and then
 **one ladder to each side**, running out to the far road with every nearer
@@ -154,7 +154,7 @@ an Indian Railways station is:
 ### Kaveripuram Junction (Realistic) crosses between the mains, then climbs a ladder
 
 The same station, roads, platforms and trains as Kaveripuram, with a
-different throat at each end (`throat: 'cascade'`, `planCascade` in
+different throat at each end (`throat: 'ladder'`, `planLadder` in
 `js/geom.js`). No road is curved straight off a main. Instead:
 
 - **A scissors crossover between the mains, right by the home signal.** At
@@ -284,7 +284,7 @@ about the order it takes things in, and it is the point of the realistic
 stations. The extra lateness allowance below is there to pay for it.
 
 Two moves are also refused together if their curves pass within a vehicle's
-width of each other even where they share no rail (`cascadeTooClose`), since
+width of each other even where they share no rail (`ladderTooClose`), since
 a train set on each would overlap on the map. Nothing in these three throats
 actually trips that rule — the geometry is laid so it doesn't — but it is
 checked, from the drawn curves, for every pair at every end.

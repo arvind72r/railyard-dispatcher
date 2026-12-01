@@ -45,7 +45,7 @@
     state: 'menu',
     trains: [], trackOwner: freshTrackOwner(),
     throat: { W: { pos: null, neg: null }, E: { pos: null, neg: null } },
-    trail: { W: [], E: [] },        // in a cascade throat: trains let in behind, still clearing it (canFollow)
+    trail: { W: [], E: [] },        // in a realistic throat: trains let in behind, still clearing it (canFollow)
     gameT: 360, elapsed: 0, played: 0, level: 1, score: 0, lives: 3, combo: 0,
     onTime: 0, events: 0, arrivals: 0, dispatched: 0, late: 0,
     spawnIn: 2.5, sel: null, hoverTrack: -1, hoverTrain: null,
@@ -175,14 +175,14 @@
     if (!RY.crossTable[side][posId][negId]) return false;
     return !departedClear(side, tr, trackId, opp) && !arrivedClear(side, tr, trackId, opp);
   }
-  /* In a cascade throat an arrival and a departure cross the throat by
+  /* In a realistic throat an arrival and a departure cross the throat by
      quite separate crossovers, so one leaving stops standing in the
      other's way the moment it is off the track they share — a train can
      then be let in behind it rather than waiting for it to run right out
      (geom.js RY.departClearX). Only the train on its way out counts:
      one still coming in is heading for the track it shares. */
   function departedClear(side, tr, trackId, opp) {
-    if (!L.cascade || RY.station.terminus) return false;
+    if (!L.ladder || RY.station.terminus) return false;
     var oppOut = side === 'W' ? opp.dir < 0 : opp.dir > 0;   // which way through this end it's going
     var trIn = side === 'W' ? tr.dir > 0 : tr.dir < 0;
     if (!oppOut || !trIn || opp.trackId === null) return false;
@@ -199,7 +199,7 @@
      way in. Only the train on its way in counts: one on its way out is the
      other case above. */
   function arrivedClear(side, tr, trackId, opp) {
-    if (!L.cascade || RY.station.terminus) return false;
+    if (!L.ladder || RY.station.terminus) return false;
     var oppIn = side === 'W' ? opp.dir > 0 : opp.dir < 0;     // which way through this end it's going
     var trOut = side === 'W' ? tr.dir < 0 : tr.dir > 0;
     if (!oppIn || !trOut || opp.trackId === null || opp.state === 'approach') return false;
@@ -222,13 +222,13 @@
     for (i = 0; i < opp.length; i++) { o = opp[i]; if (crosses(side, tr, trackId, o)) return { train: o, crossing: true }; }
     return null;
   }
-  /* In a cascade throat a train coming in needn't wait for the one in
+  /* In a realistic throat a train coming in needn't wait for the one in
      front to be right through: only for it to be past the last of the
      track their routes share (geom.js RY.followClearX). The one in front
      then moves to G.trail, still checked against by everything else,
      until it's past its own road's starter (entryClearX). */
   function canFollow(side, lead, tr, trackId) {
-    if (!L.cascade || RY.station.terminus) return false;
+    if (!L.ladder || RY.station.terminus) return false;
     if (side !== entSide(tr) || side !== entSide(lead) || lead.dir !== tr.dir) return false;
     if (lead.state === 'approach' || lead.trackId === null || lead.trackId === trackId) return false;
     var x = RY.followClearX(side, lead.trackId, trackId), tx = lead.tailX();
@@ -265,7 +265,7 @@
     return false;
   }
 
-  /* A road in a cascade throat runs on a long way past its platform, so a
+  /* A road in a realistic throat runs on a long way past its platform, so a
      train leaving it is still on it, by the signals, long after it has
      left the platform — and the one coming the other way along it has
      nowhere to be until the platform itself. One arriving the same way
@@ -276,7 +276,7 @@
      through needs the whole road. */
   var BERTH_GAP = 40;
   function roadFollowOK(tr, track, own) {
-    if (!L.cascade || RY.station.terminus) return false;
+    if (!L.ladder || RY.station.terminus) return false;
     if (!own || own.dir !== tr.dir || own.trackId !== track.id) return false;
     if (own.state !== 'depRun' && own.state !== 'depart' && own.state !== 'routed') return false;
     var q = RY.platStarterPos(own.dir > 0 ? 'E' : 'W', track.id);
@@ -293,7 +293,7 @@
      road's platform starter until the road beyond it is clear, rather than
      needing the whole road to itself before it may come in at all. */
   function roadHoldS(tr) {
-    if (!L.cascade || RY.station.terminus || tr.stops || tr.trackId === null || !tr.path) return Infinity;
+    if (!L.ladder || RY.station.terminus || tr.stops || tr.trackId === null || !tr.path) return Infinity;
     var ex = tr.dir > 0 ? 'E' : 'W', q = RY.platStarterPos(ex, tr.trackId);
     if (!q) return Infinity;
     var hx = tr.headX();
@@ -617,10 +617,10 @@
      updateTrain() instead. */
   /* Where a train coming in has finished with its entry throat: once its
      tail is past here, the next one can be let in. Just inside the throat
-     — or, in a cascade throat, as soon as it's clear of every other
+     — or, in a realistic throat, as soon as it's clear of every other
      route's points (geom.js RY.entryClearX). */
   function entryClearX(tr) {
-    if (L.cascade && tr.trackId !== null) return RY.entryClearX(tr.dir > 0 ? 'W' : 'E', tr.trackId);
+    if (L.ladder && tr.trackId !== null) return RY.entryClearX(tr.dir > 0 ? 'W' : 'E', tr.trackId);
     return tr.dir > 0 ? L.xThroatW + 8 : L.xThroatE - 8;
   }
 
@@ -634,10 +634,10 @@
       if (out) { tr.holdsThroat[ent] = false; if (G.throat[ent][slot] === tr) G.throat[ent][slot] = null; dropTrail(tr, ent); }
     }
     if (tr.holdsTrack && (tr.state === 'depart' || !tr.stops)) {
-      // off its road and away: in a cascade throat that's as soon as its
+      // off its road and away: in a realistic throat that's as soon as its
       // tail is past where its route leaves the road (RY.roadClearX), not
       // once it's run the whole throat — the platform behind it is free
-      var roadX = L.cascade && tr.trackId !== null ? RY.roadClearX(ex, tr.trackId) : null;
+      var roadX = L.ladder && tr.trackId !== null ? RY.roadClearX(ex, tr.trackId) : null;
       var off = roadX !== null ? (ex === 'W' ? tx <= roadX : tx >= roadX)
                                : (tr.dir > 0 ? (tx >= L.xThroatE) : (tx <= L.xThroatW));
       if (off) { tr.holdsTrack = false; if (G.trackOwner[tr.trackId] === tr) G.trackOwner[tr.trackId] = null; }
@@ -1052,7 +1052,7 @@
       // by itself clearance, or the signal would read green the moment
       // it's assigned a road, long before it's allowed to cross.
       var ready = o && (o.stops ? o.state === 'depart' : o.gateCleared);
-      // 30 in from each throat, or (a cascade) by the road's own branch, on
+      // 30 in from each throat, or (a realistic throat) by the road's own branch, on
       // whichever side of the road its post is clear of the crossovers
       var pE = RY.starterPos('E', i), pW = RY.starterPos('W', i);
       sig(pE.x, T[i].y + pE.dy, ready && o.dir > 0 && !pastSignal(o, pE.x), 1, T[i].y);
