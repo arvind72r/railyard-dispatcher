@@ -1683,13 +1683,34 @@
   /* table[side][i][j]: does the dir>0 route through `side` to road i
      clash with the dir<0 one to road j? A dir>0 train comes in at the
      west and goes out at the east; a dir<0 one the other way about. */
+  /* Two routes that never touch can still be too close to use at once: a
+     lead and a sweep running the same way across the throat come within a
+     vehicle's width of each other without ever sharing a rail, and trains
+     set on both would overlap on the map. A train arriving for PF5 and one
+     leaving PF4 westward at Kaveripuram (Realistic) pass 20 apart, against
+     a vehicle 37 wide. So the table asks the curves, not just the track. */
+  function cascadeTooClose(side, arr, dep) {
+    var A = cascadeRoute(side, 'in', arr).pts, D = cascadeRoute(side, 'out', dep).pts;
+    var p = LAY.cascade, u, x, ya, yd;
+    for (u = 0; u <= p.T; u += 4) {
+      x = ladX(side, u);
+      ya = yOnRoute(A, x); yd = yOnRoute(D, x);
+      if (ya === null || yd === null) continue;
+      if (Math.abs(ya - yd) < CASC_WIDE) return true;
+    }
+    return false;
+  }
   function buildCascadeCrossTable() {
     var table = { W: [], E: [] }, n = RY.TRACKS.length;
     ['W', 'E'].forEach(function (side) {
       var posWay = side === 'W' ? 'in' : 'out', negWay = side === 'W' ? 'out' : 'in', i, j;
       for (i = 0; i < n; i++) {
         table[side][i] = [];
-        for (j = 0; j < n; j++) table[side][i][j] = cascadeClash(cascadeRoute(side, posWay, i), cascadeRoute(side, negWay, j));
+        for (j = 0; j < n; j++) {
+          var arr = side === 'W' ? i : j, dep = side === 'W' ? j : i;
+          table[side][i][j] = cascadeClash(cascadeRoute(side, posWay, i), cascadeRoute(side, negWay, j)) ||
+                              cascadeTooClose(side, arr, dep);
+        }
       }
     });
     return table;

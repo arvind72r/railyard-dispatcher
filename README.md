@@ -55,9 +55,12 @@ main's other leg sweeping straight across to the far side, with the middle
 road trailing off it. The only thing that crosses anything is those two
 sweeps, which cross each other once.
 
-It allows exactly the moves the classic Northgate does — the two throats'
-interlocking tables are identical — so it plays the same and only looks
-different. Its throats need the length, so it is laid in a wider world
+It is a shade tighter to work than the classic Northgate: fifteen pairs of
+moves may run at once against the classic's twenty-one, because a throat
+laid in long sweeps keeps two routes near each other much further out than
+a tight fan does, and two trains that would pass within a vehicle's width
+of each other are not signalled together. Its throats need the length, so
+it is laid in a wider world
 (`worldW: 3000`) and the map draws smaller, and it allows the same half as
 much again on lateness (`lateness: 1.5`) as the other realistic stations.
 
@@ -260,13 +263,20 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
   goods line, whose crossovers reach in to the platform end, keeps the one
   signal. Every signal has an overhead-line mast at it.
 
-The only diamond is where the two sweeps cross, and it refuses nothing that
-was allowed without it. An arrival into a road never uses track a departure
-from a road beyond it needs, so, for example, a train arriving from the west
-into road 3 can run while one leaves road 2 for the west. That is the most
-simultaneous moves any layout of these roads can allow, and the same as
-plain Kaveripuram's. The two play alike; this one looks the way a real
-throat is worked.
+The only diamond is where the two sweeps cross. An arrival into a road
+never uses track a departure from a road beyond it needs, so, for example,
+a train arriving from the west into road 3 can run while one leaves road 2
+for the west.
+
+Two moves are refused together if their curves pass within a vehicle's
+width of each other, whether or not they share a rail: a lead and a sweep
+running the same way across the throat can come within 20 of each other
+without touching, and a train set on each would overlap on the map. That
+makes this throat a little tighter to work than the plain station's — at
+the west end nineteen pairs of moves may run at once against plain
+Kaveripuram's twenty-eight — which is the honest price of long sweeping
+leads: they keep routes near each other far longer than a tight fan does,
+and a real signalbox would refuse the same moves for the same reason.
 
 Its runs are longer and its throats slower to clear, so it allows half as
 much again on every lateness threshold and books its services that much more
@@ -358,7 +368,8 @@ The steam-era station through the same cascade throat as Kaveripuram
 (Realistic) — each main running out as a lead to the far road on its own
 side with the nearer roads branching off it, the far side reached by one
 sweep across and crossovers after it, and no diamonds but the one where the
-two sweeps cross. Everything else is the plain
+two sweeps cross, and the same rule that two moves whose curves pass within
+a vehicle's width are not signalled together. Everything else is the plain
 station's: the same five roads, the same WP and WG engines, the same
 semaphores, and the same stone platforms under their cast-iron canopies.
 
