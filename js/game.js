@@ -255,14 +255,27 @@
     if (tr.stops && !track.platform) return 'The through road has no platform';
     return null;
   }
-  /* Leaving the platform for the advanced starter: the only thing in the
-     way is another train still on that stretch of this same road — the
-     throat beyond is this train's to wait for, out at the branch. */
-  function departAheadBlocks(tr, ex) {
-    for (var i = 0; i < G.trains.length; i++) {
-      var o = G.trains[i];
+  /* Whether anything is still standing in the stretch a train on this road
+     needs to run up to its advanced starter. That signal is as far as the
+     run goes, so what blocks it is a train ahead whose tail has not yet
+     passed it — and only that. Where the one in front has got to, not what
+     it is doing: it may be long gone from the road (which it releases as
+     soon as its tail is past RY.roadClearX, so the platform behind it is
+     free) and still be running out through the throat, state and all, with
+     the stretch to the signal behind it clear.
+
+     A train whose tail is behind our nose is the one following us in, not
+     the one in front, and holds up nothing. */
+  var ROAD_GAP = 40;                     // daylight left beyond the signal
+  function roadAheadBlocks(tr, ex) {
+    var ax = RY.starterX(ex, tr.trackId) + (ex === 'W' ? -ROAD_GAP : ROAD_GAP);
+    var hx = tr.headX(), i, o, t;
+    for (i = 0; i < G.trains.length; i++) {
+      o = G.trains[i];
       if (o === tr || o.state === 'gone' || o.trackId !== tr.trackId) continue;
-      if (o.state === 'depRun' || o.state === 'depart' || o.state === 'routed') return true;
+      t = o.tailX();
+      if (ex === 'W' ? t >= hx : t <= hx) continue;   // behind us: it follows
+      if (ex === 'W' ? t > ax : t < ax) return true;  // still short of the signal
     }
     return false;
   }
@@ -302,16 +315,11 @@
     // once its nose is past that signal it is in the section beyond, and
     // this hold is spent — it must never pull a train back down the line
     if (ex === 'W' ? hx <= q.x : hx >= q.x) return Infinity;
-    var holdS = RY.sAtX(tr.path, q.x) - SIGNAL_STAND;
-    var x = RY.roadClearX(ex, tr.trackId), i, o, t;
-    for (i = 0; i < G.trains.length; i++) {
-      o = G.trains[i];
-      if (o === tr || o.state === 'gone' || o.trackId !== tr.trackId || o.dir !== tr.dir || !o.holdsTrack) continue;
-      t = o.tailX();
-      if (ex === 'W' ? t >= hx : t <= hx) continue;  // behind us: it's the one following
-      if (ex === 'W' ? t > x : t < x) return holdS;  // still on the road ahead
-    }
-    return Infinity;
+    // the same stretch a departure from this road needs (roadAheadBlocks):
+    // this train runs through, so it too is going as far as the advanced
+    // starter, and must not be given the road while anything is standing
+    // between here and there
+    return roadAheadBlocks(tr, ex) ? RY.sAtX(tr.path, q.x) - SIGNAL_STAND : Infinity;
   }
 
   /* Whoever is standing in front of `tr` on the approach, still waiting
@@ -769,7 +777,7 @@
         // the platform — the throat is long, and holding the road meanwhile
         // would make every service behind it late (geom.js platStarterPos).
         if (tr.advS !== null && tr.advS !== undefined) {
-          if (!departAheadBlocks(tr, ex)) {
+          if (!roadAheadBlocks(tr, ex)) {
             tr.state = 'depRun';
             tr.targetS = tr.advS;
             RY.audio.horn(RY.pathAt(tr.path, tr.s).x, tr.type === 'freight', tr.vehicles[0].kind === 'steam');
@@ -1063,17 +1071,21 @@
       // by itself clearance, or the signal would read green the moment
       // it's assigned a road, long before it's allowed to cross.
       var ready = o && (o.stops ? o.state === 'depart' : o.gateCleared);
-      // 30 in from each throat, or (a cascade) by the road's own branch, on
-      // whichever side of the road its post is clear of the crossovers
+      // 30 in from each throat, or (a cascade) the road's advanced starter,
+      // out where its departures leave it — which for the outermost roads
+      // is a long way out along the line they leave by, so each post
+      // stands beside the line it governs out there (starterPos's own y,
+      // not the road's), on whichever side of it the post stands clear of
+      // the crossovers
       var pE = RY.starterPos('E', i), pW = RY.starterPos('W', i);
-      sig(pE.x, T[i].y + pE.dy, ready && o.dir > 0 && !pastSignal(o, pE.x), 1, T[i].y);
-      sig(pW.x, T[i].y + pW.dy, ready && o.dir < 0 && !pastSignal(o, pW.x), -1, T[i].y);
-      // where the road has one, its platform starter: clear once the train
+      sig(pE.x, pE.y + pE.dy, ready && o.dir > 0 && !pastSignal(o, pE.x), 1, pE.y);
+      sig(pW.x, pW.y + pW.dy, ready && o.dir < 0 && !pastSignal(o, pW.x), -1, pW.y);
+      // and its station starter at the platform end: clear once the train
       // is away, the advanced starter above holding it for the throat
       var qE = RY.platStarterPos('E', i), qW = RY.platStarterPos('W', i);
       var away = o && (o.state === 'depRun' || o.state === 'depart' || o.gateCleared);
-      if (qE) sig(qE.x, T[i].y + qE.dy, away && o.dir > 0 && !pastSignal(o, qE.x), 1, T[i].y);
-      if (qW) sig(qW.x, T[i].y + qW.dy, away && o.dir < 0 && !pastSignal(o, qW.x), -1, T[i].y);
+      if (qE) sig(qE.x, qE.y + qE.dy, away && o.dir > 0 && !pastSignal(o, qE.x), 1, qE.y);
+      if (qW) sig(qW.x, qW.y + qW.dy, away && o.dir < 0 && !pastSignal(o, qW.x), -1, qW.y);
     }
     return out;
   }
