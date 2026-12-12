@@ -295,7 +295,7 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
   clear of where the newcomer berths (`roadFollowOK`) — it then runs in and
   comes to a stand at the platform, well short of it. A train running
   through comes in the same way and stands at that platform starter
-  (`roadHoldS`) until the road beyond it is clear too. One arriving from the
+  (`roadHoldS`) until the stretch beyond it is clear too. One arriving from the
   same end the other is leaving by still waits for it to be off the road:
   the two would meet head on.
 - **Two signals to leave by.** Every road has a station starter at the
@@ -309,6 +309,20 @@ different throat at each end (`throat: 'cascade'`, `planCascade` in
   60 px of each other the road has just the one, at the platform end; as
   laid, none of them do. Every signal standing on a road has an
   overhead-line mast at it.
+- **Clear of the road ahead is measured, not assumed.** The one thing that
+  holds a train at its station starter is another train on the same road
+  whose tail has not yet passed the advanced starter — where the one in
+  front has got to, not what it is doing (`roadAheadBlocks`). It gives the
+  road up as soon as its tail is past where its route leaves it, so it can
+  be two thirds of the way across the throat, still departing, with the
+  stretch up to the signal long clear behind it; and a train coming in
+  behind holds up nothing at all. A through train's stand at the station
+  starter is the same stretch and the same test (`roadHoldS`), which is
+  also what keeps it from being signalled up to an advanced starter
+  another train is already standing at. It tells most on the outermost
+  roads, where the branch is short: there the difference is between
+  drawing out the moment the road is clear and sitting in the platform
+  until the train in front is off the map.
 
 The only diamond is where the two sweeps cross. An arrival into a road
 never uses track a departure from a road beyond it needs, so, for example,
